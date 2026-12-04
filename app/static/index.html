@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TS-WG-Bridge · Tailscale WireGuard Gateway</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='8' fill='%230F172A'/%3E%3Cpath d='M7 16h18M12 11l-5 5 5 5M20 11l5 5-5 5' stroke='%2338BDF8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem('tswg_theme') || 'dark';
+      if (savedTheme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            canvas: { light: '#F8FAFC', dark: '#090D16' },
+            surface: { light: '#FFFFFF', dark: '#111827' },
+            well: { light: '#F1F5F9', dark: '#0B111E' },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-well: #F1F5F9;
+      --border-subtle: #E2E8F0;
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+      --accent: #0284C7;
+      --scrollbar-track: #E2E8F0;
+      --scrollbar-thumb: #94A3B8;
+    }
+
+    html.dark {
+      --bg-canvas: #090D16;
+      --bg-surface: #111827;
+      --bg-well: #0B111E;
+      --border-subtle: #1E293B;
+      --text-primary: #F1F5F9;
+      --text-secondary: #94A3B8;
+      --accent: #38BDF8;
+      --scrollbar-track: #0B111E;
+      --scrollbar-thumb: #334155;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      line-height: 1.3;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    h2 {
+      font-size: 1rem;
+      line-height: 1.35;
+      font-weight: 600;
+    }
+
+    h3 {
+      font-size: 0.875rem;
+      line-height: 1.4;
+      font-weight: 600;
+    }
+
+    ::selection {
+      background-color: rgba(56, 189, 248, 0.25);
+      color: inherit;
+    }
+
+    *:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 4px;
+    }
+
+    @keyframes flowDash {
+      to { stroke-dashoffset: -16; }
+    }
+    .bridge-line-active {
+      stroke-dasharray: 4 4;
+      animation: flowDash 1.1s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bridge-line-active { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
+
+    dialog::backdrop {
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(3px);
+    }
+  </style>
+</head>
+<body class="min-h-screen transition-colors duration-200">
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0" aria-live="polite"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800/90 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-0 sm:min-h-[4rem] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 dark:bg-slate-800 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/>
+            <path d="m9 8-4 4 4 4"/>
+            <path d="m15 8 4 4-4 4"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-slate-900 dark:text-slate-100 whitespace-nowrap">TS-WG-Bridge</h1>
+            <span id="runtime-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+              Linux
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block" data-i18n="subtitle">
+            Tailscale &amp; FRITZ!Box WireGuard Subnet-Gateway
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0 sm:order-last">
+        <button id="btn-refresh" type="button" title="Aktualisieren" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" aria-label="Status aktualisieren">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+            <path d="M21 3v5h-5"/>
+          </svg>
+        </button>
+
+        <button id="btn-lang" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+          DE
+        </button>
+
+        <button id="btn-theme" type="button" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" aria-label="Theme umschalten">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-2">
+        <span id="global-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">
+          <span id="global-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="global-status-text">Lade...</span>
+        </span>
+        <span id="runtime-badge-mobile" class="sm:hidden inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+          Linux
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Signature Element: Live Bridge Topology Strip (single container with hairline columns) -->
+    <section aria-label="Bridge Topology" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
+      <div class="grid grid-cols-1 md:grid-cols-11 items-center divide-y md:divide-y-0 md:divide-x divide-slate-200/80 dark:divide-slate-800">
+        <!-- Node 1: Tailnet -->
+        <div class="md:col-span-3 px-4 py-3.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="topo-ts-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">Tailnet</span>
+            </div>
+            <p id="topo-ts-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Offline</p>
+          </div>
+          <svg class="hidden md:block w-10 h-4 shrink-0" viewBox="0 0 40 12" fill="none" aria-hidden="true">
+            <line id="topo-line-ts" x1="2" y1="6" x2="38" y2="6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <!-- Node 2: Bridge Gateway -->
+        <div class="md:col-span-4 px-4 py-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="topo-nat-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="topo_bridge">Bridge NAT &amp; Routing</span>
+            </div>
+            <p id="topo-nat-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">MASQUERADE · ip_forward</p>
+          </div>
+          <span id="topo-approval-badge" class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            NAT
+          </span>
+        </div>
+
+        <!-- Node 3: WireGuard + Target Subnet -->
+        <div class="md:col-span-4 px-4 py-3.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <svg class="hidden md:block w-10 h-4 shrink-0" viewBox="0 0 40 12" fill="none" aria-hidden="true">
+              <line id="topo-line-wg" x1="2" y1="6" x2="38" y2="6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span id="topo-wg-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="topo_target">FRITZ!Box Ziel-Subnetz</span>
+              </div>
+              <p id="topo-wg-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Nicht konfiguriert</p>
+            </div>
+          </div>
+          <span id="topo-hs-badge" class="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Idle</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dashboard Overview: Two Side-by-Side Status Cards -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5" aria-label="Tunnel Status">
+      <!-- WireGuard Card -->
+      <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+              </svg>
+            </span>
+            <div>
+              <h2 class="text-slate-900 dark:text-slate-100">WireGuard Tunnel</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400" id="wg-iface-subtitle">wg0</p>
+            </div>
+          </div>
+          <span id="wg-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            <span>Inaktiv</span>
+          </span>
+        </div>
+
+        <div class="p-5 space-y-3 flex-1">
+          <div class="flex items-start justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_target_subnet">Ziel-Subnetz</span>
+            <div id="wg-subnets-list" class="flex flex-wrap justify-end gap-1.5 font-mono text-xs text-slate-500">Keine</div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_endpoint">Endpoint</span>
+            <div class="text-right min-w-0">
+              <span id="wg-endpoint" class="font-mono text-xs text-slate-800 dark:text-slate-200 break-all">Nicht gesetzt</span>
+              <p id="wg-resolved-ip" class="font-mono text-[11px] text-slate-500 dark:text-slate-400"></p>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_handshake">Letzter Handshake</span>
+            <span id="wg-handshake" class="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">Kein Handshake</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 py-1">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_transfer">Datentransfer</span>
+            <div class="flex items-center gap-3 font-mono text-xs tabular-nums">
+              <span class="text-emerald-600 dark:text-emerald-400">RX: <span id="wg-rx">0 B</span></span>
+              <span class="text-sky-600 dark:text-sky-400">TX: <span id="wg-tx">0 B</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-[#0B111E]/70 border-t border-slate-200/80 dark:border-slate-800 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-wg-up" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_start">
+              Starten
+            </button>
+            <button id="btn-wg-down" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_stop">
+              Trennen
+            </button>
+            <button id="btn-wg-restart" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_restart">
+              Neustarten
+            </button>
+          </div>
+          <button id="btn-view-wg-conf" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors" data-i18n="btn_view_config">
+            Config anzeigen
+          </button>
+        </div>
+      </article>
+
+      <!-- Tailscale Card -->
+      <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col">
+        <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/>
+                <circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/>
+                <circle cx="12" cy="18" r="2"/>
+              </svg>
+            </span>
+            <div>
+              <h2 class="text-slate-900 dark:text-slate-100">Tailscale Subnet-Router</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400" id="ts-tailnet-subtitle">Tailscale Daemon</p>
+            </div>
+          </div>
+          <span id="ts-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            <span>Inaktiv</span>
+          </span>
+        </div>
+
+        <div class="p-5 space-y-3 flex-1">
+          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_ip">Tailscale-IP</span>
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="ts-ipv4" class="font-mono text-xs text-slate-800 dark:text-slate-200">Nicht zugewiesen</span>
+              <button id="btn-copy-ts-ip" type="button" class="hidden p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400" title="IP kopieren" aria-label="Tailscale-IP kopieren">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_node">Gerätename / Konto</span>
+            <span id="ts-node-info" class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate">Nicht angemeldet</span>
+          </div>
+
+          <div class="flex items-start justify-between gap-4 py-1">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_routes">Angekündigte Routen</span>
+            <div id="ts-routes-list" class="flex flex-wrap justify-end gap-1.5 font-mono text-xs text-slate-500">Keine</div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-[#0B111E]/70 border-t border-slate-200/80 dark:border-slate-800 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-ts-connect-card" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_ts_connect">
+              Tailscale verbinden
+            </button>
+            <button id="btn-ts-down" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_stop">
+              Trennen
+            </button>
+          </div>
+          <button id="btn-ts-logout" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition-colors" data-i18n="btn_logout">
+            Abmelden
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <!-- Step-by-Step Setup Wizard -->
+    <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
+      <button id="btn-toggle-wizard" type="button" class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+        <span class="flex items-center gap-3">
+          <h2 class="text-slate-900 dark:text-slate-100" data-i18n="wizard_title">
+            Schritt-für-Schritt-Einrichtung
+          </h2>
+          <span id="wizard-progress-pill" class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-sky-500/10 text-sky-600 dark:text-sky-400">
+            0 / 3
+          </span>
+        </span>
+        <svg id="wizard-chevron" class="w-4 h-4 text-slate-500 transition-transform duration-200 rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+
+      <div id="wizard-body" class="border-t border-slate-200/80 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800">
+        <!-- Step 1: Upload & Sanitize WireGuard Config -->
+        <div class="p-5 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <span id="step1-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-sky-600 text-white shrink-0">1</span>
+              <div>
+                <h3 class="text-slate-900 dark:text-slate-100" data-i18n="step1_title">
+                  FRITZ!Box WireGuard-Konfiguration (.conf) hochladen
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-i18n="step1_desc">
+                  Entfernt automatisch 0.0.0.0/0, ::/0 sowie problematische DNS-Zeilen und injiziert NAT-Masquerading.
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 rounded-lg p-0.5 bg-slate-100 dark:bg-[#0B111E] shrink-0">
+              <button id="tab-upload-file" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm" data-i18n="tab_file">
+                Datei
+              </button>
+              <button id="tab-upload-paste" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400" data-i18n="tab_paste">
+                Text einfügen
+              </button>
+            </div>
+          </div>
+
+          <div id="panel-upload-file">
+            <label id="dropzone" for="wg-file-input" class="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0B111E]/70 hover:border-sky-500 dark:hover:border-sky-500 px-6 py-7 cursor-pointer transition-colors text-center">
+              <svg class="w-8 h-8 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" x2="12" y1="3" y2="15"/>
+              </svg>
+              <span class="text-sm font-medium text-slate-700 dark:text-slate-200" data-i18n="dropzone_label">
+                .conf-Datei hierher ziehen oder klicken zum Auswählen
+              </span>
+              <span class="text-xs text-slate-500 dark:text-slate-400" data-i18n="dropzone_hint">
+                Unterstützt FRITZ!Box WireGuard-Exporte (wg_config.conf / wg0.conf)
+              </span>
+              <input id="wg-file-input" type="file" accept=".conf,.txt" class="sr-only" />
+            </label>
+          </div>
+
+          <div id="panel-upload-paste" class="hidden space-y-2.5">
+            <textarea id="wg-paste-input" rows="7" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 192.168.178.201/24&#10;&#10;[Peer]&#10;PublicKey = ...&#10;AllowedIPs = 192.168.178.0/24, 0.0.0.0/0&#10;Endpoint = beispiel.myfritz.net:51820" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3.5 py-2.5 font-mono text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"></textarea>
+            <div class="flex justify-end">
+              <button id="btn-parse-paste" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white transition-colors" data-i18n="btn_parse_save">
+                Konfiguration prüfen &amp; speichern
+              </button>
+            </div>
+          </div>
+
+          <!-- Sanitization Summary + Subnet Correction (flat tonal band, no nested card border) -->
+          <div id="sanitization-panel" class="hidden rounded-lg bg-slate-50 dark:bg-[#0B111E] p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="sanitization_title">
+                Automatische Bereinigung &amp; erkanntes Ziel-Subnetz
+              </span>
+              <div id="sanitization-badges" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <p id="sanitization-warning" class="hidden rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"></p>
+
+            <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+              <div class="flex-1">
+                <label for="target-subnets-input" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="subnet_input_label">
+                  Ziel-Subnetz(e) (kommagetrennt, vor dem Start anpassbar)
+                </label>
+                <input id="target-subnets-input" type="text" placeholder="192.168.178.0/24" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
+              </div>
+              <button id="btn-apply-start-wg" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shrink-0 transition-colors" data-i18n="btn_apply_start_wg">
+                Speichern &amp; WireGuard starten
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Connect Tailscale -->
+        <div class="p-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span id="step2-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">2</span>
+              <div>
+                <h3 class="text-slate-900 dark:text-slate-100" data-i18n="step2_title">
+                  Tailscale verbinden &amp; Subnet-Route ankündigen
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <span data-i18n="step2_desc">Führt</span>
+                  <code class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">tailscale up --advertise-routes=<span id="step2-route-preview">...</span> --accept-dns=false</code>
+                  <span data-i18n="step2_desc_end">aus.</span>
+                </p>
+              </div>
+            </div>
+            <button id="btn-step2-connect" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors" data-i18n="btn_ts_connect">
+              Tailscale verbinden
+            </button>
+          </div>
+
+          <!-- Tailscale Auth URL Well -->
+          <div id="ts-auth-box" class="hidden rounded-lg bg-amber-500/10 p-4 space-y-2.5">
+            <div>
+              <p class="text-xs font-semibold text-amber-800 dark:text-amber-300" data-i18n="auth_required_title">
+                Tailscale-Anmeldung im Browser erforderlich
+              </p>
+              <p class="text-xs text-amber-700/90 dark:text-amber-200/80 mt-0.5" data-i18n="auth_required_desc">
+                Öffne den folgenden Link, um diesen Gateway-Knoten in deinem Tailnet zu autorisieren. Der Status aktualisiert sich danach automatisch.
+              </p>
+            </div>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <a id="ts-auth-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors shrink-0">
+                <span data-i18n="btn_open_login">Bei Tailscale anmelden</span>
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>
+                </svg>
+              </a>
+              <p class="flex items-center gap-2 flex-1 min-w-0 rounded-lg bg-white/80 dark:bg-[#090D16]/80 px-3 py-1.5">
+                <span id="ts-auth-url-text" class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate flex-1"></span>
+                <button id="btn-copy-auth-url" type="button" class="text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline shrink-0" data-i18n="btn_copy">
+                  Kopieren
+                </button>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Approve Route in Tailscale Admin Console -->
+        <div class="p-5 space-y-3">
+          <div id="step3-banner" class="rounded-lg bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <span id="step3-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-amber-500 text-slate-950 shrink-0 mt-0.5">3</span>
+              <div class="space-y-1">
+                <h3 id="step3-title" class="text-amber-900 dark:text-amber-200" data-i18n="step3_title_pending">
+                  Route einmalig in der Tailscale Admin-Konsole freigeben
+                </h3>
+                <p id="step3-desc" class="text-xs text-amber-800/90 dark:text-amber-200/80 max-w-2xl" data-i18n="step3_desc_pending">
+                  Nach der Anmeldung muss das angekündigte Subnetz einmalig unter Machines → Edit route settings aktiviert werden, damit Tailnet-Clients darauf zugreifen können.
+                </p>
+              </div>
+            </div>
+            <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0 transition-colors">
+              <span data-i18n="btn_open_admin">Tailscale Admin öffnen</span>
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>
+              </svg>
+            </a>
+          </div>
+
+          <p class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-2">
+            <svg class="w-4 h-4 text-slate-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/>
+            </svg>
+            <span data-i18n="duplicate_subnet_hint">
+              Hinweis zu doppelten Subnetzen: Nutzt dein aktuelles Client-WLAN denselben Adressbereich wie die entfernte FRITZ!Box (z. B. 192.168.178.0/24), gewinnen lokale Routen. Verwende idealerweise unterschiedliche Subnetze (z. B. 192.168.179.0/24).
+            </span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Diagnostics & Controls + Live Log Console -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- Diagnostics & Reset Panel -->
+      <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 shadow-sm flex flex-col justify-between gap-5">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-slate-900 dark:text-slate-100" data-i18n="diag_title">System &amp; Diagnose</h2>
+            <button id="btn-reresolve-dns" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors" data-i18n="btn_dns_check">
+              DynDNS prüfen
+            </button>
+          </div>
+          <dl class="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
+            <div class="py-2 flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">/dev/net/tun</dt>
+              <dd id="diag-tun" class="font-mono font-semibold">Prüfe</dd>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">ip_forward</dt>
+              <dd id="diag-ipf" class="font-mono font-semibold">Prüfe</dd>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">NAT Masquerade</dt>
+              <dd id="diag-nat" class="font-mono font-semibold">Idle</dd>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">TCP MSS Clamp</dt>
+              <dd id="diag-mss" class="font-mono font-semibold">Idle</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+          <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="reset_desc">
+            Stoppt den WireGuard-Tunnel und löscht /config/wg0.conf dauerhaft.
+          </p>
+          <div id="reset-controls">
+            <button id="btn-reset-prompt" type="button" class="w-full px-3 py-2 rounded-lg text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 transition-colors" data-i18n="btn_delete_config">
+              Config löschen / Zurücksetzen
+            </button>
+          </div>
+          <div id="reset-confirm" class="hidden flex items-center gap-2">
+            <button id="btn-reset-confirm" type="button" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors" data-i18n="btn_confirm_delete">
+              Endgültig löschen
+            </button>
+            <button id="btn-reset-cancel" type="button" class="px-3 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" data-i18n="btn_cancel">
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Live Log Console -->
+      <article class="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-slate-900 dark:text-slate-100" data-i18n="logs_title">Live-Protokoll</h2>
+            <div class="flex items-center gap-1 ml-2" role="group" aria-label="Log-Filter">
+              <button data-log-filter="all" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium bg-slate-900 dark:bg-slate-700 text-white" data-i18n="filter_all">Alle</button>
+              <button data-log-filter="wg" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">WG</button>
+              <button data-log-filter="ts" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">TS</button>
+              <button data-log-filter="dns" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">DNS</button>
+              <button data-log-filter="ERROR" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" data-i18n="filter_errors">Fehler</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+              <input id="chk-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 text-sky-600" />
+              <span>Auto-Scroll</span>
+            </label>
+            <button id="btn-clear-logs" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200" data-i18n="btn_clear_logs">
+              Leeren
+            </button>
+          </div>
+        </div>
+        <div id="log-console" class="p-4 bg-slate-50 dark:bg-[#0B111E] font-mono text-xs h-56 overflow-y-auto space-y-1.5 leading-relaxed">
+          <p class="text-slate-400">Warte auf Ereignisse...</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <!-- Config Preview Dialog -->
+  <dialog id="config-modal" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 p-0 max-w-2xl w-[calc(100%-2rem)] shadow-2xl">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+      <div>
+        <h3 class="text-slate-900 dark:text-slate-100" data-i18n="modal_config_title">Bereinigte WireGuard-Konfiguration</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 font-mono" data-i18n="modal_config_sub">/config/wg0.conf (Keys maskiert)</p>
+      </div>
+      <button id="btn-close-modal" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Dialog schließen">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="p-5">
+      <pre id="modal-config-content" class="rounded-lg bg-slate-50 dark:bg-[#0B111E] p-4 font-mono text-xs overflow-x-auto max-h-96 whitespace-pre-wrap"></pre>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      const I18N = {
+        de: {
+          subtitle: 'Tailscale & FRITZ!Box WireGuard Subnet-Gateway',
+          topo_bridge: 'Bridge NAT & Routing',
+          topo_target: 'FRITZ!Box Ziel-Subnetz',
+          wg_target_subnet: 'Ziel-Subnetz',
+          wg_endpoint: 'Endpoint',
+          wg_handshake: 'Letzter Handshake',
+          wg_transfer: 'Datentransfer',
+          ts_ip: 'Tailscale-IP',
+          ts_node: 'Gerätename / Konto',
+          ts_routes: 'Angekündigte Routen',
+          btn_start: 'Starten',
+          btn_stop: 'Trennen',
+          btn_restart: 'Neustarten',
+          btn_view_config: 'Config anzeigen',
+          btn_ts_connect: 'Tailscale verbinden',
+          btn_logout: 'Abmelden',
+          wizard_title: 'Schritt-für-Schritt-Einrichtung',
+          step1_title: 'FRITZ!Box WireGuard-Konfiguration (.conf) hochladen',
+          step1_desc: 'Entfernt automatisch 0.0.0.0/0, ::/0 sowie problematische DNS-Zeilen und injiziert NAT-Masquerading.',
+          tab_file: 'Datei',
+          tab_paste: 'Text einfügen',
+          dropzone_label: '.conf-Datei hierher ziehen oder klicken zum Auswählen',
+          dropzone_hint: 'Unterstützt FRITZ!Box WireGuard-Exporte (wg_config.conf / wg0.conf)',
+          btn_parse_save: 'Konfiguration prüfen & speichern',
+          sanitization_title: 'Automatische Bereinigung & erkanntes Ziel-Subnetz',
+          subnet_input_label: 'Ziel-Subnetz(e) (kommagetrennt, vor dem Start anpassbar)',
+          btn_apply_start_wg: 'Speichern & WireGuard starten',
+          step2_title: 'Tailscale verbinden & Subnet-Route ankündigen',
+          step2_desc: 'Führt',
+          step2_desc_end: 'aus.',
+          auth_required_title: 'Tailscale-Anmeldung im Browser erforderlich',
+          auth_required_desc: 'Öffne den folgenden Link, um diesen Gateway-Knoten in deinem Tailnet zu autorisieren. Der Status aktualisiert sich danach automatisch.',
+          btn_open_login: 'Bei Tailscale anmelden',
+          btn_copy: 'Kopieren',
+          step3_title_pending: 'Route einmalig in der Tailscale Admin-Konsole freigeben',
+          step3_desc_pending: 'Nach der Anmeldung muss das angekündigte Subnetz einmalig unter Machines → Edit route settings aktiviert werden, damit Tailnet-Clients darauf zugreifen können.',
+          step3_title_approved: 'Route ist in der Tailscale Admin-Konsole freigegeben',
+          step3_desc_approved: 'Alle angekündigten Subnetze sind aktiv. Tailnet-Clients können das entfernte Netzwerk direkt erreichen.',
+          btn_open_admin: 'Tailscale Admin öffnen',
+          duplicate_subnet_hint: 'Hinweis zu doppelten Subnetzen: Nutzt dein aktuelles Client-WLAN denselben Adressbereich wie die entfernte FRITZ!Box (z. B. 192.168.178.0/24), gewinnen lokale Routen. Verwende idealerweise unterschiedliche Subnetze (z. B. 192.168.179.0/24).',
+          diag_title: 'System & Diagnose',
+          btn_dns_check: 'DynDNS prüfen',
+          reset_desc: 'Stoppt den WireGuard-Tunnel und löscht /config/wg0.conf dauerhaft.',
+          btn_delete_config: 'Config löschen / Zurücksetzen',
+          btn_confirm_delete: 'Endgültig löschen',
+          btn_cancel: 'Abbrechen',
+          logs_title: 'Live-Protokoll',
+          filter_all: 'Alle',
+          filter_errors: 'Fehler',
+          btn_clear_logs: 'Leeren',
+          modal_config_title: 'Bereinigte WireGuard-Konfiguration',
+          modal_config_sub: '/config/wg0.conf (Keys maskiert)',
+          aria_refresh: 'Status aktualisieren',
+          aria_theme: 'Theme umschalten',
+          state_active: 'Bridge aktiv',
+          state_awaiting_route: 'Route freigeben',
+          state_awaiting_login: 'Wartet auf Login',
+          state_partial: 'Teilweise verbunden',
+          state_unconfigured: 'Einrichtung nötig',
+          wg_connected: 'Verbunden',
+          wg_waiting: 'Wartet auf Handshake',
+          wg_stale: 'Handshake veraltet',
+          wg_down: 'Getrennt',
+          wg_unconfigured: 'Nicht konfiguriert',
+          ts_connected: 'Verbunden',
+          ts_needs_login: 'Wartet auf Login',
+          ts_stopped: 'Getrennt',
+          ts_unavailable: 'Nicht erreichbar',
+          route_approved: 'Freigegeben',
+          route_pending: 'Freigabe nötig',
+          no_handshake: 'Noch kein Handshake',
+          none_val: 'Keine',
+          unset_val: 'Nicht gesetzt',
+          unassigned_val: 'Nicht zugewiesen',
+          not_logged_in: 'Nicht angemeldet',
+          copied: 'In Zwischenablage kopiert',
+        },
+        en: {
+          subtitle: 'Tailscale & FRITZ!Box WireGuard Subnet Gateway',
+          topo_bridge: 'Bridge NAT & Routing',
+          topo_target: 'FRITZ!Box Target Subnet',
+          wg_target_subnet: 'Target Subnet',
+          wg_endpoint: 'Endpoint',
+          wg_handshake: 'Latest Handshake',
+          wg_transfer: 'Data Transfer',
+          ts_ip: 'Tailscale IP',
+          ts_node: 'Machine / Account',
+          ts_routes: 'Advertised Routes',
+          btn_start: 'Start',
+          btn_stop: 'Disconnect',
+          btn_restart: 'Restart',
+          btn_view_config: 'View Config',
+          btn_ts_connect: 'Connect Tailscale',
+          btn_logout: 'Log out',
+          wizard_title: 'Step-by-Step Setup',
+          step1_title: 'Upload FRITZ!Box WireGuard Config (.conf)',
+          step1_desc: 'Automatically strips 0.0.0.0/0, ::/0, and conflicting DNS entries while injecting NAT masquerading.',
+          tab_file: 'File',
+          tab_paste: 'Paste Text',
+          dropzone_label: 'Drop .conf file here or click to browse',
+          dropzone_hint: 'Supports FRITZ!Box WireGuard exports (wg_config.conf / wg0.conf)',
+          btn_parse_save: 'Validate & Save Config',
+          sanitization_title: 'Sanitization Report & Detected Target Subnet',
+          subnet_input_label: 'Target Subnet(s) (comma-separated, editable before start)',
+          btn_apply_start_wg: 'Save & Start WireGuard',
+          step2_title: 'Connect Tailscale & Advertise Subnet Route',
+          step2_desc: 'Runs',
+          step2_desc_end: '',
+          auth_required_title: 'Tailscale Browser Login Required',
+          auth_required_desc: 'Open the link below to authorize this gateway node in your tailnet. Status updates automatically once approved.',
+          btn_open_login: 'Sign in to Tailscale',
+          btn_copy: 'Copy',
+          step3_title_pending: 'Approve Route Once in Tailscale Admin Console',
+          step3_desc_pending: 'After login, enable the advertised subnet once under Machines → Edit route settings so tailnet clients can reach it.',
+          step3_title_approved: 'Route Approved in Tailscale Admin Console',
+          step3_desc_approved: 'All advertised subnets are active. Tailnet clients can reach the remote network directly.',
+          btn_open_admin: 'Open Tailscale Admin',
+          duplicate_subnet_hint: 'Duplicate subnet note: If your local client Wi-Fi uses the same CIDR as the remote FRITZ!Box (e.g. 192.168.178.0/24), local routes take precedence. Use distinct subnets (e.g. 192.168.179.0/24).',
+          diag_title: 'System & Diagnostics',
+          btn_dns_check: 'Check DynDNS',
+          reset_desc: 'Stops the WireGuard tunnel and permanently deletes /config/wg0.conf.',
+          btn_delete_config: 'Delete / Reset Config',
+          btn_confirm_delete: 'Confirm Delete',
+          btn_cancel: 'Cancel',
+          logs_title: 'Live Logs',
+          filter_all: 'All',
+          filter_errors: 'Errors',
+          btn_clear_logs: 'Clear',
+          modal_config_title: 'Sanitized WireGuard Configuration',
+          modal_config_sub: '/config/wg0.conf (Keys redacted)',
+          aria_refresh: 'Refresh status',
+          aria_theme: 'Toggle theme',
+          state_active: 'Bridge Active',
+          state_awaiting_route: 'Approve Route',
+          state_awaiting_login: 'Needs Login',
+          state_partial: 'Partially Connected',
+          state_unconfigured: 'Setup Required',
+          wg_connected: 'Connected',
+          wg_waiting: 'Awaiting Handshake',
+          wg_stale: 'Handshake Stale',
+          wg_down: 'Disconnected',
+          wg_unconfigured: 'Not Configured',
+          ts_connected: 'Connected',
+          ts_needs_login: 'Needs Login',
+          ts_stopped: 'Disconnected',
+          ts_unavailable: 'Unavailable',
+          route_approved: 'Approved',
+          route_pending: 'Pending Approval',
+          no_handshake: 'No handshake yet',
+          none_val: 'None',
+          unset_val: 'Not set',
+          unassigned_val: 'Unassigned',
+          not_logged_in: 'Not signed in',
+          copied: 'Copied to clipboard',
+        }
+      };
+
+      let lang = localStorage.getItem('tswg_lang') || 'de';
+      let logFilter = 'all';
+      let latestStatus = null;
+      let wizardManualToggle = null;
+      let wizardOpen = true;
+      let subnetDirty = false;
+
+      const $ = (id) => document.getElementById(id);
+
+      function t(key) {
+        if (I18N[lang] && Object.prototype.hasOwnProperty.call(I18N[lang], key)) {
+          return I18N[lang][key];
+        }
+        if (Object.prototype.hasOwnProperty.call(I18N.de, key)) {
+          return I18N.de[key];
+        }
+        return key;
+      }
+
+      function applyTranslations() {
+        document.documentElement.lang = lang;
+        $('btn-lang').textContent = lang.toUpperCase();
+        $('btn-refresh').setAttribute('aria-label', t('aria_refresh'));
+        $('btn-refresh').setAttribute('title', t('aria_refresh'));
+        $('btn-theme').setAttribute('aria-label', t('aria_theme'));
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const k = el.getAttribute('data-i18n');
+          if (k) el.textContent = t(k);
+        });
+        if (latestStatus) renderStatus(latestStatus);
+      }
+
+      function toast(msg, kind = 'info') {
+        const colors = {
+          info: 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100',
+          success: 'border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/90 text-emerald-900 dark:text-emerald-200',
+          error: 'border-rose-500/40 bg-rose-50 dark:bg-rose-950/90 text-rose-900 dark:text-rose-200',
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto rounded-lg border px-3.5 py-2.5 text-xs font-medium shadow-lg transition-opacity duration-200 ${colors[kind] || colors.info}`;
+        el.textContent = msg;
+        $('toast-container').appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 220);
+        }, 3800);
+      }
+
+      async function api(url, opts = {}) {
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        let data = {};
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch {
+          data = { detail: text };
+        }
+        if (!res.ok) {
+          throw new Error(data.detail || data.error || `HTTP ${res.status}`);
+        }
+        return data;
+      }
+
+      function formatDuration(sec) {
+        if (sec === null || sec === undefined) return t('no_handshake');
+        const suffix = lang === 'en' ? ' ago' : '';
+        const prefix = lang === 'de' ? 'vor ' : '';
+        if (sec < 60) return `${prefix}${sec}s${suffix}`;
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        if (m < 60) return `${prefix}${m}m ${s}s${suffix}`;
+        const h = Math.floor(m / 60);
+        return `${prefix}${h}h ${m % 60}m${suffix}`;
+      }
+
+      function setBadge(el, tone, text) {
+        const styles = {
+          emerald: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
+          amber: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30',
+          rose: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30',
+          sky: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30',
+          slate: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700',
+        };
+        const dots = {
+          emerald: 'bg-emerald-500',
+          amber: 'bg-amber-500',
+          rose: 'bg-rose-500',
+          sky: 'bg-sky-500',
+          slate: 'bg-slate-400',
+        };
+        el.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${styles[tone] || styles.slate}`;
+        el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dots[tone] || dots.slate}"></span><span></span>`;
+        el.querySelector('span:last-child').textContent = text;
+      }
+
+      function setLineState(lineEl, state) {
+        lineEl.classList.remove('bridge-line-active');
+        if (state === 'active') {
+          lineEl.setAttribute('stroke', '#10B981');
+          lineEl.classList.add('bridge-line-active');
+        } else if (state === 'waiting') {
+          lineEl.setAttribute('stroke', '#F59E0B');
+        } else {
+          lineEl.setAttribute('stroke', '#475569');
+        }
+      }
+
+      function renderSanitizationSummary(targetSubnets, san) {
+        const panel = $('sanitization-panel');
+        panel.classList.remove('hidden');
+
+        if (!subnetDirty) {
+          $('target-subnets-input').value = (targetSubnets || []).join(', ');
+        }
+        $('step2-route-preview').textContent = (targetSubnets || []).join(',') || '...';
+
+        const badgesEl = $('sanitization-badges');
+        badgesEl.innerHTML = '';
+        const addChip = (label, cls) => {
+          const span = document.createElement('span');
+          span.className = `inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium ${cls}`;
+          span.textContent = label;
+          badgesEl.appendChild(span);
+        };
+
+        if (san && san.removed_default_routes && san.removed_default_routes.length) {
+          addChip(
+            (lang === 'de' ? 'Entfernt: ' : 'Stripped: ') + san.removed_default_routes.join(', '),
+            'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+          );
+        }
+        if (san && san.removed_dns && san.removed_dns.length) {
+          addChip(
+            'DNS ' + (lang === 'de' ? 'entfernt' : 'stripped'),
+            'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+          );
+        }
+        if (san && san.injected_nat_rules) {
+          addChip('NAT MASQUERADE', 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300');
+        }
+        if (san && san.injected_mss_rules) {
+          addChip('TCPMSS Clamp', 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300');
+        }
+
+        const warnEl = $('sanitization-warning');
+        if (san && san.warnings && san.warnings.length) {
+          warnEl.textContent = san.warnings.join(' ');
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.classList.add('hidden');
+        }
+      }
+
+      function renderStatus(data) {
+        latestStatus = data;
+        const wg = data.wireguard || {};
+        const ts = data.tailscale || {};
+        const diag = data.diagnostics || {};
+
+        $('runtime-badge').textContent = diag.runtime || 'Linux';
+        $('runtime-badge-mobile').textContent = diag.runtime || 'Linux';
+
+        const globalMap = {
+          active: ['bg-emerald-500', t('state_active')],
+          awaiting_route_approval: ['bg-amber-500', t('state_awaiting_route')],
+          awaiting_login: ['bg-amber-500', t('state_awaiting_login')],
+          partial: ['bg-sky-500', t('state_partial')],
+          unconfigured: ['bg-slate-400', t('state_unconfigured')],
+        };
+        const [gDot, gTxt] = globalMap[data.bridge_state] || globalMap.unconfigured;
+        $('global-status-dot').className = `w-2 h-2 rounded-full ${gDot}`;
+        $('global-status-text').textContent = gTxt;
+
+        if (wizardManualToggle === null) {
+          setWizardOpen(data.bridge_state !== 'active');
+        }
+
+        $('topo-ts-dot').className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+          ts.connected ? 'bg-emerald-500' : ts.needs_login ? 'bg-amber-500' : 'bg-slate-400'
+        }`;
+        $('topo-ts-meta').textContent = ts.ipv4 || (ts.needs_login ? 'Login...' : 'Offline');
+
+        const natReady = diag.ip_forward && (diag.nat_masquerade || !wg.interface_up);
+        $('topo-nat-dot').className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+          data.bridge_state === 'active' ? 'bg-emerald-500' : natReady ? 'bg-sky-500' : 'bg-amber-500'
+        }`;
+        const approvalBadge = $('topo-approval-badge');
+        if (ts.all_routes_approved) {
+          approvalBadge.textContent = t('route_approved');
+          approvalBadge.className = 'shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+        } else if (ts.connected) {
+          approvalBadge.textContent = t('route_pending');
+          approvalBadge.className = 'shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300';
+        } else {
+          approvalBadge.textContent = 'NAT';
+          approvalBadge.className = 'shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+        }
+
+        $('topo-wg-dot').className = `w-2.5 h-2.5 rounded-full shrink-0 ${
+          wg.connected ? 'bg-emerald-500' : wg.interface_up ? 'bg-amber-500' : 'bg-slate-400'
+        }`;
+        $('topo-wg-meta').textContent = (wg.target_subnets && wg.target_subnets.length)
+          ? wg.target_subnets.join(', ')
+          : (wg.has_config ? wg.interface : t('wg_unconfigured'));
+        $('topo-hs-badge').textContent = wg.interface_up ? formatDuration(wg.latest_handshake_ago_seconds) : 'Idle';
+
+        setLineState($('topo-line-ts'), ts.connected ? 'active' : ts.needs_login ? 'waiting' : 'off');
+        setLineState($('topo-line-wg'), wg.connected ? 'active' : wg.interface_up ? 'waiting' : 'off');
+
+        $('wg-iface-subtitle').textContent = wg.listen_port ? `${wg.interface} · UDP :${wg.listen_port}` : (wg.interface || 'wg0');
+        if (!wg.has_config) {
+          setBadge($('wg-status-badge'), 'slate', t('wg_unconfigured'));
+        } else if (wg.connected) {
+          setBadge($('wg-status-badge'), 'emerald', t('wg_connected'));
+        } else if (wg.interface_up && wg.handshake_state === 'stale') {
+          setBadge($('wg-status-badge'), 'amber', t('wg_stale'));
+        } else if (wg.interface_up) {
+          setBadge($('wg-status-badge'), 'sky', t('wg_waiting'));
+        } else {
+          setBadge($('wg-status-badge'), 'rose', t('wg_down'));
+        }
+
+        const subnetsEl = $('wg-subnets-list');
+        subnetsEl.innerHTML = '';
+        if (wg.target_subnets && wg.target_subnets.length) {
+          wg.target_subnets.forEach((s) => {
+            const chip = document.createElement('span');
+            chip.className = 'px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700';
+            chip.textContent = s;
+            subnetsEl.appendChild(chip);
+          });
+        } else {
+          subnetsEl.textContent = t('none_val');
+        }
+
+        $('wg-endpoint').textContent = wg.configured_endpoint || wg.resolved_endpoint || t('unset_val');
+        if (wg.resolved_endpoint && wg.configured_endpoint && wg.resolved_endpoint !== wg.configured_endpoint) {
+          $('wg-resolved-ip').textContent = `→ ${wg.resolved_endpoint}`;
+        } else {
+          $('wg-resolved-ip').textContent = '';
+        }
+        $('wg-handshake').textContent = wg.interface_up ? formatDuration(wg.latest_handshake_ago_seconds) : t('no_handshake');
+        $('wg-rx').textContent = wg.rx_human || '0 B';
+        $('wg-tx').textContent = wg.tx_human || '0 B';
+
+        $('btn-wg-up').disabled = !wg.has_config || wg.interface_up;
+        $('btn-wg-down').disabled = !wg.interface_up;
+        $('btn-wg-restart').disabled = !wg.has_config;
+        $('btn-view-wg-conf').disabled = !wg.has_config;
+
+        $('ts-tailnet-subtitle').textContent = ts.tailnet_name || (ts.available ? 'Tailscale Daemon' : t('ts_unavailable'));
+        if (!ts.available) {
+          setBadge($('ts-status-badge'), 'rose', t('ts_unavailable'));
+        } else if (ts.connected) {
+          setBadge($('ts-status-badge'), 'emerald', t('ts_connected'));
+        } else if (ts.needs_login) {
+          setBadge($('ts-status-badge'), 'amber', t('ts_needs_login'));
+        } else {
+          setBadge($('ts-status-badge'), 'slate', t('ts_stopped'));
+        }
+
+        $('ts-ipv4').textContent = ts.ipv4 || t('unassigned_val');
+        $('btn-copy-ts-ip').classList.toggle('hidden', !ts.ipv4);
+        const nodeParts = [ts.dns_name || ts.hostname, ts.user_login].filter(Boolean);
+        $('ts-node-info').textContent = nodeParts.length ? nodeParts.join(' · ') : t('not_logged_in');
+
+        const routesEl = $('ts-routes-list');
+        routesEl.innerHTML = '';
+        if (ts.route_statuses && ts.route_statuses.length) {
+          ts.route_statuses.forEach((r) => {
+            const chip = document.createElement('span');
+            chip.className = r.approved
+              ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+              : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30';
+            chip.textContent = `${r.route} · ${r.approved ? t('route_approved') : t('route_pending')}`;
+            routesEl.appendChild(chip);
+          });
+        } else {
+          routesEl.textContent = t('none_val');
+        }
+
+        $('btn-ts-connect-card').disabled = !ts.available || !wg.has_config;
+        $('btn-ts-down').disabled = !ts.connected;
+        $('btn-ts-logout').disabled = !ts.available || ts.backend_state === 'NoState';
+
+        if (wg.has_config) {
+          renderSanitizationSummary(wg.target_subnets, wg.sanitization);
+        } else {
+          $('sanitization-panel').classList.add('hidden');
+          $('step2-route-preview').textContent = '...';
+        }
+        $('btn-step2-connect').disabled = !ts.available || !wg.has_config;
+
+        if (ts.auth_url && !ts.connected) {
+          $('ts-auth-box').classList.remove('hidden');
+          $('ts-auth-link').href = ts.auth_url;
+          $('ts-auth-url-text').textContent = ts.auth_url;
+        } else {
+          $('ts-auth-box').classList.add('hidden');
+        }
+
+        const s1Done = wg.has_config && wg.interface_up;
+        const s2Done = ts.connected;
+        const s3Done = ts.connected && ts.all_routes_approved;
+        const doneCount = [s1Done, s2Done, s3Done].filter(Boolean).length;
+        $('wizard-progress-pill').textContent = `${doneCount} / 3`;
+
+        $('step1-badge').className = `w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+          s1Done ? 'bg-emerald-600 text-white' : 'bg-sky-600 text-white'
+        }`;
+        $('step2-badge').className = `w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+          s2Done ? 'bg-emerald-600 text-white' : s1Done ? 'bg-sky-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+        }`;
+
+        const banner = $('step3-banner');
+        const s3Badge = $('step3-badge');
+        const s3Title = $('step3-title');
+        const s3Desc = $('step3-desc');
+        if (s3Done) {
+          banner.className = 'rounded-lg bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4';
+          s3Badge.className = 'w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-emerald-600 text-white shrink-0 mt-0.5';
+          s3Title.className = 'text-emerald-900 dark:text-emerald-200';
+          s3Title.textContent = t('step3_title_approved');
+          s3Desc.className = 'text-xs text-emerald-800/90 dark:text-emerald-200/80 max-w-2xl';
+          s3Desc.textContent = t('step3_desc_approved');
+        } else {
+          banner.className = 'rounded-lg bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4';
+          s3Badge.className = 'w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-amber-500 text-slate-950 shrink-0 mt-0.5';
+          s3Title.className = 'text-amber-900 dark:text-amber-200';
+          s3Title.textContent = t('step3_title_pending');
+          s3Desc.className = 'text-xs text-amber-800/90 dark:text-amber-200/80 max-w-2xl';
+          s3Desc.textContent = t('step3_desc_pending');
+        }
+
+        const setDiag = (el, ok, inactiveLabel) => {
+          if (ok) {
+            el.textContent = 'OK';
+            el.className = 'font-mono font-semibold text-emerald-600 dark:text-emerald-400';
+          } else {
+            el.textContent = inactiveLabel || 'OFF';
+            el.className = 'font-mono font-semibold text-amber-600 dark:text-amber-400';
+          }
+        };
+        setDiag($('diag-tun'), diag.tun_device, 'MISSING');
+        setDiag($('diag-ipf'), diag.ip_forward, '0');
+        setDiag($('diag-nat'), diag.nat_masquerade, wg.interface_up ? 'MISSING' : 'IDLE');
+        setDiag($('diag-mss'), diag.tcp_mss_clamping, wg.interface_up ? 'OFF' : 'IDLE');
+      }
+
+      function setWizardOpen(open) {
+        wizardOpen = open;
+        $('wizard-body').classList.toggle('hidden', !open);
+        $('wizard-chevron').classList.toggle('rotate-180', open);
+      }
+
+      function renderLogs(entries) {
+        const box = $('log-console');
+        const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+        box.innerHTML = '';
+
+        if (!entries || !entries.length) {
+          box.innerHTML = '<p class="text-slate-400">Keine Einträge</p>';
+          return;
+        }
+
+        entries.forEach((e) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-start gap-2';
+          const timeStr = (e.timestamp || '').slice(11, 19);
+          const lvlCls = e.level === 'ERROR'
+            ? 'text-rose-600 dark:text-rose-400'
+            : e.level === 'WARN'
+              ? 'text-amber-600 dark:text-amber-400'
+              : 'text-emerald-600 dark:text-emerald-400';
+
+          row.innerHTML = `<span class="text-slate-400 shrink-0">${timeStr}</span><span class="uppercase font-semibold w-10 shrink-0 ${lvlCls}">${e.level}</span><span class="text-sky-600 dark:text-sky-400 w-8 shrink-0">[${e.source}]</span><span class="text-slate-700 dark:text-slate-200 break-words flex-1"></span>`;
+          row.querySelector('span:last-child').textContent = e.message;
+          box.appendChild(row);
+        });
+
+        if ($('chk-autoscroll').checked && wasAtBottom) {
+          box.scrollTop = box.scrollHeight;
+        }
+      }
+
+      async function refreshAll() {
+        try {
+          const logParams = new URLSearchParams({ limit: '150' });
+          if (logFilter === 'ERROR') {
+            logParams.set('level', 'ERROR');
+          } else if (logFilter !== 'all') {
+            logParams.set('source', logFilter);
+          }
+          const [statusData, logsData] = await Promise.all([
+            api('/api/status'),
+            api(`/api/logs?${logParams.toString()}`),
+          ]);
+          renderStatus(statusData);
+          renderLogs(logsData.entries);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      async function handleFileUpload(file) {
+        if (!file) return;
+        const form = new FormData();
+        form.append('file', file);
+        try {
+          subnetDirty = false;
+          const res = await api('/api/wireguard/upload', { method: 'POST', body: form });
+          renderSanitizationSummary(res.target_subnets, res.sanitization);
+          toast(lang === 'de' ? 'Konfiguration eingelesen und bereinigt.' : 'Configuration parsed and sanitized.', 'success');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
+
+      async function handleConnectTailscale() {
+        const rawSubnets = $('target-subnets-input').value.trim();
+        const body = rawSubnets ? { routes: rawSubnets } : {};
+        try {
+          const res = await api('/api/tailscale/connect', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (res.auth_url) {
+            toast(lang === 'de' ? 'Bitte über den Tailscale-Login-Link anmelden.' : 'Please sign in via the Tailscale login link.', 'info');
+          } else {
+            toast(lang === 'de' ? 'Tailscale verbunden.' : 'Tailscale connected.', 'success');
+          }
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
+
+      $('btn-theme').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('tswg_theme', isDark ? 'dark' : 'light');
+      });
+
+      $('btn-lang').addEventListener('click', () => {
+        lang = lang === 'de' ? 'en' : 'de';
+        localStorage.setItem('tswg_lang', lang);
+        applyTranslations();
+      });
+
+      $('btn-refresh').addEventListener('click', refreshAll);
+
+      $('btn-toggle-wizard').addEventListener('click', () => {
+        wizardManualToggle = !wizardOpen;
+        setWizardOpen(wizardManualToggle);
+      });
+
+      $('tab-upload-file').addEventListener('click', () => {
+        $('panel-upload-file').classList.remove('hidden');
+        $('panel-upload-paste').classList.add('hidden');
+        $('tab-upload-file').className = 'px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm';
+        $('tab-upload-paste').className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400';
+      });
+
+      $('tab-upload-paste').addEventListener('click', () => {
+        $('panel-upload-paste').classList.remove('hidden');
+        $('panel-upload-file').classList.add('hidden');
+        $('tab-upload-paste').className = 'px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm';
+        $('tab-upload-file').className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400';
+      });
+
+      $('wg-file-input').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      const dropzone = $('dropzone');
+      ['dragenter', 'dragover'].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('border-sky-500', 'bg-sky-500/5');
+        });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('border-sky-500', 'bg-sky-500/5');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleFileUpload(file);
+      });
+
+      $('btn-parse-paste').addEventListener('click', async () => {
+        const text = $('wg-paste-input').value;
+        if (!text.trim()) {
+          toast(lang === 'de' ? 'Bitte zuerst Text einfügen.' : 'Please paste configuration text first.', 'error');
+          return;
+        }
+        const form = new FormData();
+        form.append('config_text', text);
+        try {
+          subnetDirty = false;
+          const res = await api('/api/wireguard/upload', { method: 'POST', body: form });
+          renderSanitizationSummary(res.target_subnets, res.sanitization);
+          toast(lang === 'de' ? 'Konfiguration gespeichert.' : 'Configuration saved.', 'success');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('target-subnets-input').addEventListener('input', () => {
+        subnetDirty = true;
+      });
+
+      $('btn-apply-start-wg').addEventListener('click', async () => {
+        const raw = $('target-subnets-input').value.trim();
+        try {
+          await api('/api/wireguard/subnets', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target_subnets: raw, start_tunnel: true }),
+          });
+          subnetDirty = false;
+          toast(lang === 'de' ? 'Subnetz übernommen und WireGuard gestartet.' : 'Subnets saved and WireGuard started.', 'success');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-wg-up').addEventListener('click', async () => {
+        try {
+          await api('/api/wireguard/up', { method: 'POST' });
+          toast('WireGuard gestartet', 'success');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-wg-down').addEventListener('click', async () => {
+        try {
+          await api('/api/wireguard/down', { method: 'POST' });
+          toast('WireGuard getrennt', 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-wg-restart').addEventListener('click', async () => {
+        try {
+          await api('/api/wireguard/restart', { method: 'POST' });
+          toast('WireGuard neu gestartet', 'success');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-view-wg-conf').addEventListener('click', async () => {
+        try {
+          const res = await api('/api/wireguard/config');
+          $('modal-config-content').textContent = res.redacted_config || '';
+          $('config-modal').showModal();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-close-modal').addEventListener('click', () => $('config-modal').close());
+      $('config-modal').addEventListener('click', (e) => {
+        if (e.target === $('config-modal')) $('config-modal').close();
+      });
+
+      $('btn-step2-connect').addEventListener('click', handleConnectTailscale);
+      $('btn-ts-connect-card').addEventListener('click', handleConnectTailscale);
+
+      $('btn-ts-down').addEventListener('click', async () => {
+        try {
+          await api('/api/tailscale/disconnect', { method: 'POST' });
+          toast('Tailscale getrennt', 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-ts-logout').addEventListener('click', async () => {
+        try {
+          await api('/api/tailscale/logout', { method: 'POST' });
+          toast('Tailscale abgemeldet', 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-copy-ts-ip').addEventListener('click', async () => {
+        const ip = $('ts-ipv4').textContent;
+        if (ip && ip !== t('unassigned_val')) {
+          await navigator.clipboard.writeText(ip);
+          toast(t('copied'), 'success');
+        }
+      });
+
+      $('btn-copy-auth-url').addEventListener('click', async () => {
+        const url = $('ts-auth-url-text').textContent;
+        if (url) {
+          await navigator.clipboard.writeText(url);
+          toast(t('copied'), 'success');
+        }
+      });
+
+      $('btn-reresolve-dns').addEventListener('click', async () => {
+        try {
+          const res = await api('/api/diagnostics/reresolve', { method: 'POST' });
+          toast(res.endpoint ? `DNS: ${res.endpoint}` : (res.reason || 'OK'), 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-reset-prompt').addEventListener('click', () => {
+        $('reset-controls').classList.add('hidden');
+        $('reset-confirm').classList.remove('hidden');
+      });
+
+      $('btn-reset-cancel').addEventListener('click', () => {
+        $('reset-confirm').classList.add('hidden');
+        $('reset-controls').classList.remove('hidden');
+      });
+
+      $('btn-reset-confirm').addEventListener('click', async () => {
+        try {
+          await api('/api/wireguard/config', { method: 'DELETE' });
+          subnetDirty = false;
+          $('reset-confirm').classList.add('hidden');
+          $('reset-controls').classList.remove('hidden');
+          toast(lang === 'de' ? 'Konfiguration gelöscht.' : 'Configuration deleted.', 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      document.querySelectorAll('.log-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          logFilter = btn.getAttribute('data-log-filter');
+          document.querySelectorAll('.log-filter-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'log-filter-btn px-2 py-0.5 rounded text-xs font-medium bg-slate-900 dark:bg-slate-700 text-white'
+              : 'log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
+          });
+          refreshAll();
+        });
+      });
+
+      $('btn-clear-logs').addEventListener('click', async () => {
+        await api('/api/logs', { method: 'DELETE' });
+        await refreshAll();
+      });
+
+      applyTranslations();
+      refreshAll();
+      setInterval(refreshAll, 3000);
+    })();
+  </script>
+</body>
+</html>
