@@ -3,8 +3,17 @@ set -euo pipefail
 
 INSTALL_DIR="/opt/ts-wg-bridge"
 CONFIG_DIR="/config"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_SLUG="${TSWG_REPO:-thenik1996/Tailscale-WireGuard-Bridge}"
+REPO_REF="${TSWG_REF:-main}"
+ARCHIVE_URL="https://github.com/${REPO_SLUG}/archive/refs/heads/${REPO_REF}.tar.gz"
+
+TMP_SRC_DIR=""
+cleanup_tmp() {
+  if [ -n "${TMP_SRC_DIR}" ] && [ -d "${TMP_SRC_DIR}" ]; then
+    rm -rf "${TMP_SRC_DIR}"
+  fi
+}
+trap cleanup_tmp EXIT
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Fehler: Bitte als root ausfuehren (sudo ./proxmox/install-lxc.sh)." >&2
@@ -24,6 +33,16 @@ if [ ! -c /dev/net/tun ]; then
   exit 1
 fi
 
+# Determine source tree: local clone OR remote GitHub archive when executed as one-liner
+REPO_ROOT=""
+SELF_PATH="${BASH_SOURCE[0]:-}"
+if [ -n "${SELF_PATH}" ] && [ -f "${SELF_PATH}" ]; then
+  CANDIDATE_ROOT="$(cd "$(dirname "${SELF_PATH}")/.." && pwd)"
+  if [ -f "${CANDIDATE_ROOT}/app/main.py" ] && [ -f "${CANDIDATE_ROOT}/requirements.txt" ]; then
+    REPO_ROOT="${CANDIDATE_ROOT}"
+  fi
+fi
+
 echo "[1/6] Installiere Systempakete..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -31,6 +50,7 @@ apt-get install -y --no-install-recommends \
   ca-certificates \
   curl \
   gnupg \
+  tar \
   wireguard-tools \
   iptables \
   iproute2 \
@@ -40,6 +60,17 @@ apt-get install -y --no-install-recommends \
   python3 \
   python3-pip \
   python3-venv
+
+if [ -z "${REPO_ROOT}" ]; then
+  echo "[1b/6] Lade TS-WG-Bridge Quellen von GitHub (${REPO_SLUG}@${REPO_REF})..."
+  TMP_SRC_DIR="$(mktemp -d)"
+  curl -fsSL "${ARCHIVE_URL}" | tar -xz -C "${TMP_SRC_DIR}"
+  REPO_ROOT="$(find "${TMP_SRC_DIR}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  if [ -z "${REPO_ROOT}" ] || [ ! -f "${REPO_ROOT}/app/main.py" ]; then
+    echo "Fehler: Konnte Quellcode-Archiv nicht korrekt laden." >&2
+    exit 1
+  fi
+fi
 
 if ! command -v tailscale >/dev/null 2>&1; then
   echo "[2/6] Fuege offizielles Tailscale Debian Bookworm Repository hinzu..."
@@ -81,6 +112,7 @@ systemctl enable --now tailscaled
 
 echo "[5/6] Installiere TS-WG-Bridge nach ${INSTALL_DIR}..."
 mkdir -p "${INSTALL_DIR}/proxmox"
+rm -rf "${INSTALL_DIR}/app"
 cp -r "${REPO_ROOT}/app" "${INSTALL_DIR}/"
 cp "${REPO_ROOT}/requirements.txt" "${INSTALL_DIR}/requirements.txt"
 cp "${REPO_ROOT}/proxmox/start-wg.sh" "${INSTALL_DIR}/proxmox/start-wg.sh"
@@ -95,7 +127,8 @@ fi
 echo "[6/6] Richte systemd-Dienst ts-wg-bridge.service ein..."
 cp "${REPO_ROOT}/proxmox/ts-wg-bridge.service" /etc/systemd/system/ts-wg-bridge.service
 systemctl daemon-reload
-systemctl enable --now ts-wg-bridge.service
+systemctl enable ts-wg-bridge.service
+systemctl restart ts-wg-bridge.service
 
 LXC_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "<LXC-IP>")
 echo ""

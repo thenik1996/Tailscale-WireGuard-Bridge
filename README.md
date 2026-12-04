@@ -48,27 +48,31 @@ docker compose logs -f
 
 Für Proxmox VE empfiehlt sich der direkte Betrieb in einem unprivilegierten **Debian 12 (Bookworm) LXC** ohne Docker-Overhead (~100–150 MB RAM).
 
-### 1. LXC auf dem Proxmox-Host vorbereiten
-Erstelle einen Debian-12-LXC (z. B. 1 vCPU, 512 MB RAM, 4 GB Disk, unprivilegiert) und füge auf dem **Proxmox-Host** in `/etc/pve/lxc/<CTID>.conf` die TUN-Freigabe hinzu:
+### Ein-Zeilen-Installation direkt auf dem Proxmox-VE-Host (wie bei community-scripts.org)
+
+Führe diesen Befehl **in der Shell deines Proxmox-VE-Hosts** (`root@pve`) aus. Das Skript lädt bei Bedarf das Debian-12-Template, erstellt einen unprivilegierten LXC, trägt automatisch `/dev/net/tun` in `/etc/pve/lxc/<CTID>.conf` ein und installiert `TS-WG-Bridge` vollständig:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/thenik1996/Tailscale-WireGuard-Bridge/main/proxmox/ct-ts-wg-bridge.sh)"
+```
+
+*(Für automatische Standardwerte ohne Rückfragen: `DEFAULTS=1 bash -c "$(curl -fsSL https://raw.githubusercontent.com/thenik1996/Tailscale-WireGuard-Bridge/main/proxmox/ct-ts-wg-bridge.sh)"`)*
+
+### Alternative: Manuelle Installation / Update in einem bestehenden Debian-12-LXC
+
+Falls bereits ein Debian-12-LXC existiert, füge auf dem **Proxmox-Host** in `/etc/pve/lxc/<CTID>.conf` die TUN-Freigabe hinzu und starte den LXC mit `pct reboot <CTID>` neu:
 
 ```ini
 lxc.cgroup2.devices.allow: c 10:200 rwm
 lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
 ```
 
-Container anschließend neu starten:
-```bash
-pct reboot <CTID>
-```
+*(Falls du **Docker innerhalb eines Proxmox LXC** nutzen möchtest, aktiviere zusätzlich `features: nesting=1,keyctl=1` im LXC.)*
 
-*(Falls du stattdessen **Docker innerhalb eines Proxmox LXC** nutzen möchtest, aktiviere zusätzlich `features: nesting=1,keyctl=1` im LXC.)*
-
-### 2. TS-WG-Bridge im LXC installieren
-Projekt in den LXC kopieren (oder per `git clone` herunterladen) und das Installationsskript ausführen:
+Anschließend **innerhalb des Debian-12-LXC** den In-LXC-Einzeiler ausführen (funktioniert auch für Updates):
 
 ```bash
-chmod +x proxmox/install-lxc.sh
-./proxmox/install-lxc.sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/thenik1996/Tailscale-WireGuard-Bridge/main/proxmox/install-lxc.sh)"
 ```
 
 Das Skript richtet `wireguard-tools`, `tailscale`, `systemd` (`ts-wg-bridge.service`), `/config` sowie `net.ipv4.ip_forward=1` ein. Die Web-UI läuft direkt auf `http://<LXC-IP>:8080`.
