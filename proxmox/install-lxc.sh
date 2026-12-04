@@ -5,7 +5,7 @@ INSTALL_DIR="/opt/ts-wg-bridge"
 CONFIG_DIR="/config"
 REPO_SLUG="${TSWG_REPO:-thenik1996/Tailscale-WireGuard-Bridge}"
 REPO_REF="${TSWG_REF:-main}"
-ARCHIVE_URL="https://github.com/${REPO_SLUG}/archive/refs/heads/${REPO_REF}.tar.gz"
+ARCHIVE_URL="https://github.com/${REPO_SLUG}/archive/${REPO_REF}.tar.gz"
 
 TMP_SRC_DIR=""
 cleanup_tmp() {
@@ -99,14 +99,23 @@ EOF
 sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
 
 echo "[4/6] Richte persistentes /config-Verzeichnis und Tailscale-State ein..."
-mkdir -p "${CONFIG_DIR}/tailscale"
+mkdir -p "${CONFIG_DIR}"
 systemctl stop tailscaled >/dev/null 2>&1 || true
-if [ -d /var/lib/tailscale ] && [ ! -L /var/lib/tailscale ]; then
-  cp -an /var/lib/tailscale/. "${CONFIG_DIR}/tailscale/" 2>/dev/null || true
-  rm -rf /var/lib/tailscale
+
+# systemd StateDirectory=tailscale requires /var/lib/tailscale to be a real directory (not a symlink)
+if [ -L /var/lib/tailscale ]; then
+  rm -f /var/lib/tailscale
 fi
-if [ ! -L /var/lib/tailscale ]; then
-  ln -s "${CONFIG_DIR}/tailscale" /var/lib/tailscale
+mkdir -p /var/lib/tailscale
+chmod 700 /var/lib/tailscale
+
+# Migrate any existing state from /config/tailscale and expose /var/lib/tailscale under /config/tailscale
+if [ -d "${CONFIG_DIR}/tailscale" ] && [ ! -L "${CONFIG_DIR}/tailscale" ]; then
+  cp -an "${CONFIG_DIR}/tailscale/." /var/lib/tailscale/ 2>/dev/null || true
+  rm -rf "${CONFIG_DIR}/tailscale"
+fi
+if [ ! -L "${CONFIG_DIR}/tailscale" ]; then
+  ln -s /var/lib/tailscale "${CONFIG_DIR}/tailscale"
 fi
 systemctl enable --now tailscaled
 

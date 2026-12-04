@@ -8,7 +8,7 @@ set -Eeuo pipefail
 APP="TS-WG-Bridge"
 REPO_SLUG="${TSWG_REPO:-thenik1996/Tailscale-WireGuard-Bridge}"
 REPO_REF="${TSWG_REF:-main}"
-ARCHIVE_URL="https://github.com/${REPO_SLUG}/archive/refs/heads/${REPO_REF}.tar.gz"
+ARCHIVE_URL="https://github.com/${REPO_SLUG}/archive/${REPO_REF}.tar.gz"
 INSTALLER_IN_LXC="proxmox/install-lxc.sh"
 
 # Colors
@@ -90,7 +90,10 @@ select_storage() {
     done
     local chosen
     chosen=$(whiptail --backtitle "TS-WG-Bridge Proxmox Installer" --title "$prompt_title" \
-      --menu "Bitte Ziel-Storage auswaehlen:" 16 60 6 "${menu_items[@]}" 3>&1 1>&2 2>&3 </dev/tty >/dev/tty)
+      --menu "Bitte Ziel-Storage auswaehlen:" 16 60 6 "${menu_items[@]}" 3>&1 1>&2 2>&3 </dev/tty >/dev/tty) || {
+      msg_info "Installation durch Benutzer abgebrochen."
+      exit 0
+    }
     echo "$chosen"
   else
     echo "${storages[0]}"
@@ -124,7 +127,10 @@ if [ "$has_whiptail" -eq 1 ] && [ "${DEFAULTS:-0}" != "1" ]; then
   MODE=$(whiptail --backtitle "TS-WG-Bridge Proxmox Installer" --title "Einrichtungsmodus" \
     --menu "Konfiguration waehlen:" 13 64 2 \
     "default" "Standard (Debian 12, 1 vCPU, 512 MiB RAM, 4 GiB, DHCP)" \
-    "advanced" "Erweitert (CTID, IP/Gateway, RAM, CPU, Storage, VLAN)" 3>&1 1>&2 2>&3 </dev/tty >/dev/tty)
+    "advanced" "Erweitert (CTID, IP/Gateway, RAM, CPU, Storage, VLAN)" 3>&1 1>&2 2>&3 </dev/tty >/dev/tty) || {
+    msg_info "Installation durch Benutzer abgebrochen."
+    exit 0
+  }
 
   if [ "$MODE" = "advanced" ]; then
     var_ctid=$(whiptail --backtitle "TS-WG-Bridge Proxmox Installer" --title "CTID" --inputbox "Container-ID (CTID):" 8 54 "$var_ctid" 3>&1 1>&2 2>&3 </dev/tty >/dev/tty)
