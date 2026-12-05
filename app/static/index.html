@@ -613,6 +613,9 @@
               <button id="btn-step2-connect" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors" data-i18n="btn_ts_connect">
                 Tailscale verbinden
               </button>
+              <span id="step2-connected-pill" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0" data-i18n="ts_connected">
+                Verbunden
+              </span>
             </div>
 
             <div id="ts-auth-box" class="hidden rounded-lg bg-amber-500/10 p-4 space-y-2.5">
@@ -910,6 +913,7 @@
           btn_restart: 'Neustarten',
           btn_view_config: 'Config anzeigen',
           btn_ts_connect: 'Tailscale verbinden',
+          btn_ts_update_routes: 'Routen aktualisieren',
           btn_logout: 'Abmelden',
           wizard_title: 'Schritt-für-Schritt-Einrichtung',
           step1_title: 'FRITZ!Box WireGuard-Konfiguration (.conf) hochladen',
@@ -1015,6 +1019,7 @@
           btn_restart: 'Restart',
           btn_view_config: 'View Config',
           btn_ts_connect: 'Connect Tailscale',
+          btn_ts_update_routes: 'Update Routes',
           btn_logout: 'Log out',
           wizard_title: 'Step-by-Step Setup',
           step1_title: 'Upload FRITZ!Box WireGuard Config (.conf)',
@@ -1444,7 +1449,15 @@
         $('ts-rate-tx').textContent = (traffic.ts && traffic.ts.tx_rate_human) || '0 B/s';
         renderTrafficChart('ts', traffic.history || [], 'ts_rx_bps', 'ts_tx_bps');
 
-        $('btn-ts-connect-card').disabled = !ts.available || !wg.has_config;
+        const wgSubnets = (wg.target_subnets || []).slice().sort().join(',');
+        const tsSubnets = (ts.advertised_routes || []).slice().sort().join(',');
+        const hideTsConnect = Boolean(ts.connected && (!wg.has_config || wgSubnets === tsSubnets));
+
+        const tsCardConnect = $('btn-ts-connect-card');
+        tsCardConnect.classList.toggle('hidden', hideTsConnect);
+        tsCardConnect.disabled = !ts.available || !wg.has_config;
+        tsCardConnect.textContent = ts.connected ? t('btn_ts_update_routes') : t('btn_ts_connect');
+
         $('btn-ts-down').disabled = !ts.connected;
         $('btn-ts-logout').disabled = !ts.available || ts.backend_state === 'NoState';
 
@@ -1454,7 +1467,11 @@
           $('sanitization-panel').classList.add('hidden');
           $('step2-route-preview').textContent = '...';
         }
-        $('btn-step2-connect').disabled = !ts.available || !wg.has_config;
+        const step2Btn = $('btn-step2-connect');
+        $('step2-connected-pill').classList.toggle('hidden', !ts.connected || !hideTsConnect);
+        step2Btn.classList.toggle('hidden', hideTsConnect);
+        step2Btn.disabled = !ts.available || !wg.has_config;
+        step2Btn.textContent = ts.connected ? t('btn_ts_update_routes') : t('btn_ts_connect');
 
         if (ts.auth_url && !ts.connected) {
           $('ts-auth-box').classList.remove('hidden');
