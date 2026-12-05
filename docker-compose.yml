@@ -24,3 +24,5 @@ services:
       - CONFIG_DIR=/config
       - TS_HOSTNAME=ts-wg-bridge
       - DNS_RERESOLVE_INTERVAL=60
+      # Optional: Initiales Admin-Passwort automatisch setzen (mind. 8 Zeichen)
+      # - ADMIN_PASSWORD=mein-sicheres-passwort

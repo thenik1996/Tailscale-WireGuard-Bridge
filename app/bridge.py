@@ -8,8 +8,11 @@ import json
 import logging
 import os
 import re
+import shutil
 import socket
 import time
+import urllib.error
+import urllib.request
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -89,6 +92,150 @@ def format_bytes(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
+def format_rate(bytes_per_sec: float) -> str:
+    """Format throughput in Bytes/s cleanly for human display."""
+    val = max(0.0, float(bytes_per_sec))
+    if val < 1024.0:
+        return f"{int(round(val))} B/s"
+    if val < 1024.0 * 1024.0:
+        return f"{val / 1024.0:.1f} KB/s"
+    return f"{val / (1024.0 * 1024.0):.2f} MB/s"
+
+
+def parse_semver(version_str: str | None) -> tuple[int, ...]:
+    """Parse a semantic version like 'v1.2.0' or '1.92.1-t123' into a comparable tuple."""
+    if not version_str:
+        return ()
+    core = version_str.strip().lstrip("vV").split("-", 1)[0].split("+", 1)[0]
+    parts: list[int] = []
+    for token in core.split("."):
+        digits = "".join(ch for ch in token if ch.isdigit())
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
+def get_bridge_version() -> str:
+    """Read local TS-WG-Bridge version from VERSION file."""
+    version_file = Path(__file__).resolve().parent.parent / "VERSION"
+    try:
+        val = version_file.read_text(encoding="utf-8").strip()
+        if val:
+            return val
+    except OSError:
+        pass
+    return "1.2.0"
+
+
+class HttpJsonFetcher(Protocol):
+    async def get_json(self, url: str, timeout: float = 5.0) -> dict | list: ...
+
+
+class UrllibJsonFetcher:
+    """Default async JSON fetcher using stdlib urllib in a worker thread."""
+
+    async def get_json(self, url: str, timeout: float = 5.0) -> dict | list:
+        def _fetch() -> dict | list:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": f"TS-WG-Bridge/{get_bridge_version()}",
+                    "Accept": "application/json",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        return await asyncio.to_thread(_fetch)
+
+
+class TrafficTracker:
+    """Lightweight kernel counter reader (/sys/class/net/*/statistics) for live throughput."""
+
+    def __init__(
+        self,
+        wg_interface: str = "wg0",
+        ts_interface: str = "tailscale0",
+        sys_net_dir: Path | str = "/sys/class/net",
+        maxlen: int = 60,
+    ) -> None:
+        self.wg_interface = wg_interface
+        self.ts_interface = ts_interface
+        self.sys_net_dir = Path(sys_net_dir)
+        self._history: deque[dict] = deque(maxlen=maxlen)
+        self._last_sample: dict[str, tuple[float, int, int]] = {}
+        self._latest_rates: dict[str, tuple[int, int]] = {
+            wg_interface: (0, 0),
+            ts_interface: (0, 0),
+        }
+
+    def _read_counters(self, iface: str) -> tuple[int, int] | None:
+        stats_dir = self.sys_net_dir / iface / "statistics"
+        try:
+            rx = int((stats_dir / "rx_bytes").read_text(encoding="utf-8").strip())
+            tx = int((stats_dir / "tx_bytes").read_text(encoding="utf-8").strip())
+            return rx, tx
+        except (OSError, ValueError):
+            return None
+
+    def sample(self, now_monotonic: float | None = None, now_epoch_ms: int | None = None) -> dict:
+        now_m = time.monotonic() if now_monotonic is None else now_monotonic
+        ts_ms = int(time.time() * 1000) if now_epoch_ms is None else now_epoch_ms
+
+        for iface in (self.wg_interface, self.ts_interface):
+            counters = self._read_counters(iface)
+            if counters is None:
+                self._last_sample.pop(iface, None)
+                self._latest_rates[iface] = (0, 0)
+                continue
+
+            rx, tx = counters
+            prev = self._last_sample.get(iface)
+            if prev is not None:
+                prev_t, prev_rx, prev_tx = prev
+                dt = max(0.25, now_m - prev_t)
+                rx_bps = int(max(0, rx - prev_rx) / dt) if rx >= prev_rx else 0
+                tx_bps = int(max(0, tx - prev_tx) / dt) if tx >= prev_tx else 0
+                self._latest_rates[iface] = (rx_bps, tx_bps)
+            else:
+                self._latest_rates[iface] = (0, 0)
+
+            self._last_sample[iface] = (now_m, rx, tx)
+
+        wg_rx, wg_tx = self._latest_rates.get(self.wg_interface, (0, 0))
+        ts_rx, ts_tx = self._latest_rates.get(self.ts_interface, (0, 0))
+        point = {
+            "t": ts_ms,
+            "wg_rx_bps": wg_rx,
+            "wg_tx_bps": wg_tx,
+            "ts_rx_bps": ts_rx,
+            "ts_tx_bps": ts_tx,
+        }
+        self._history.append(point)
+        return point
+
+    def snapshot(self) -> dict:
+        wg_rx, wg_tx = self._latest_rates.get(self.wg_interface, (0, 0))
+        ts_rx, ts_tx = self._latest_rates.get(self.ts_interface, (0, 0))
+        return {
+            "sample_interval_seconds": 2,
+            "wg": {
+                "rx_bps": wg_rx,
+                "tx_bps": wg_tx,
+                "rx_rate_human": format_rate(wg_rx),
+                "tx_rate_human": format_rate(wg_tx),
+            },
+            "ts": {
+                "rx_bps": ts_rx,
+                "tx_bps": ts_tx,
+                "rx_rate_human": format_rate(ts_rx),
+                "tx_rate_human": format_rate(ts_tx),
+            },
+            "history": list(self._history),
+        }
+
+
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -137,26 +284,48 @@ class BridgeManager:
         self,
         config_dir: Path | str | None = None,
         wg_interface: str | None = None,
+        ts_interface: str | None = None,
         ts_socket: str | None = None,
         ts_hostname: str | None = None,
         runner: CommandRunner | None = None,
+        http_fetcher: HttpJsonFetcher | None = None,
+        sys_net_dir: Path | str = "/sys/class/net",
     ) -> None:
         self.config_dir = Path(config_dir or os.getenv("CONFIG_DIR", "/config"))
         self.wg_interface = wg_interface or os.getenv("WG_INTERFACE", "wg0")
+        self.ts_interface = ts_interface or os.getenv("TS_DEVICE", "tailscale0")
         self.ts_socket = ts_socket or os.getenv("TS_SOCKET", "/var/run/tailscale/tailscaled.sock")
         self.ts_hostname = ts_hostname or os.getenv("TS_HOSTNAME", "ts-wg-bridge")
         self.runner: CommandRunner = runner or SubprocessRunner()
+        self.http_fetcher: HttpJsonFetcher = http_fetcher or UrllibJsonFetcher()
 
         self.wg_conf_path = self.config_dir / f"{self.wg_interface}.conf"
         self.meta_path = self.config_dir / "bridge.json"
 
         self.logs = BridgeLogBuffer()
+        self.traffic = TrafficTracker(
+            wg_interface=self.wg_interface,
+            ts_interface=self.ts_interface,
+            sys_net_dir=sys_net_dir,
+        )
         self._wg_lock = asyncio.Lock()
         self._ts_lock = asyncio.Lock()
+        self._update_lock = asyncio.Lock()
         self._cached_auth_url: str | None = None
         self._last_dns_check_at: str | None = None
         self._last_dns_resolved_ip: str | None = None
         self._bg_login_task: asyncio.Task | None = None
+        self._bg_update_task: asyncio.Task | None = None
+        self._cached_ts_version: str | None = None
+        self._cached_update_check: dict | None = None
+        self._cached_update_checked_monotonic: float = 0.0
+        self._update_job: dict = {
+            "running": False,
+            "target": None,
+            "status": "idle",
+            "last_message": None,
+            "finished_at": None,
+        }
 
     def _ts_cmd(self, *args: str) -> list[str]:
         return ["tailscale", f"--socket={self.ts_socket}", *args]
@@ -575,16 +744,29 @@ class BridgeManager:
         routes = prefs.get("AdvertiseRoutes") or []
         return [str(r) for r in routes if r not in ("0.0.0.0/0", "::/0")]
 
+    async def _get_ts_cli_version(self) -> str | None:
+        res = await self.runner.run(self._ts_cmd("version"), timeout=3.0)
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        first_line = res.stdout.strip().splitlines()[0].strip()
+        if not first_line:
+            return None
+        return first_line.split()[0].split("-")[0]
+
     async def get_ts_status(self) -> dict:
         meta = self._ensure_meta()
         res = await self.runner.run(self._ts_cmd("status", "--json"), timeout=5.0)
         if res.returncode != 0:
+            cli_ver = self._cached_ts_version or await self._get_ts_cli_version()
+            if cli_ver:
+                self._cached_ts_version = cli_ver
             return {
                 "available": False,
                 "backend_state": "Unavailable",
                 "connected": False,
                 "needs_login": False,
                 "auth_url": self._cached_auth_url,
+                "version": cli_ver,
                 "ipv4": None,
                 "ipv6": None,
                 "hostname": self.ts_hostname,
@@ -607,8 +789,14 @@ class BridgeManager:
                 "connected": False,
                 "needs_login": False,
                 "auth_url": self._cached_auth_url,
+                "version": self._cached_ts_version,
                 "error": f"Ungueltige tailscale JSON-Ausgabe: {exc}",
             }
+
+        raw_ver = (data.get("Version") or "").strip()
+        ts_version = raw_ver.split("-")[0] if raw_ver else (self._cached_ts_version or await self._get_ts_cli_version())
+        if ts_version:
+            self._cached_ts_version = ts_version
 
         backend_state = data.get("BackendState") or "Unknown"
         auth_url = data.get("AuthURL") or None
@@ -657,6 +845,7 @@ class BridgeManager:
             "connected": backend_state == "Running",
             "needs_login": backend_state == "NeedsLogin",
             "auth_url": auth_url,
+            "version": ts_version,
             "ipv4": ipv4,
             "ipv6": ipv6,
             "hostname": hostname,
@@ -869,6 +1058,197 @@ class BridgeManager:
             "nat_postdown_expected": NAT_POSTDOWN_RULE,
         }
 
+    async def get_update_status(self, force: bool = False) -> dict:
+        """Check local & latest Tailscale and TS-WG-Bridge versions (cached 6h unless forced)."""
+        runtime = self._detect_runtime()
+        can_self_update = runtime in ("Proxmox LXC", "Linux Host")
+        current_bridge = get_bridge_version()
+        current_ts = self._cached_ts_version or await self._get_ts_cli_version()
+        if current_ts:
+            self._cached_ts_version = current_ts
+
+        now = time.monotonic()
+        cache_fresh = (
+            not force
+            and self._cached_update_check is not None
+            and (now - self._cached_update_checked_monotonic) < 21600
+        )
+        if cache_fresh:
+            cached = dict(self._cached_update_check)
+            cached["runtime"] = runtime
+            cached["can_self_update"] = can_self_update
+            cached["tailscale"] = {**cached["tailscale"], "current": current_ts}
+            cached["bridge"] = {**cached["bridge"], "current": current_bridge}
+            cached["job"] = dict(self._update_job)
+            return cached
+
+        latest_ts: str | None = None
+        ts_error: str | None = None
+        try:
+            ts_pkg = await self.http_fetcher.get_json("https://pkgs.tailscale.com/stable/?mode=json", timeout=5.0)
+            if isinstance(ts_pkg, dict):
+                raw = ts_pkg.get("TarballsVersion") or ts_pkg.get("Version") or ""
+                latest_ts = str(raw).split("-")[0].strip() or None
+        except Exception as exc:
+            ts_error = str(exc)
+
+        latest_bridge: str | None = None
+        bridge_error: str | None = None
+        repo_slug = os.getenv("TSWG_REPO", "thenik1996/Tailscale-WireGuard-Bridge")
+        try:
+            tags = await self.http_fetcher.get_json(
+                f"https://api.github.com/repos/{repo_slug}/tags?per_page=1", timeout=5.0
+            )
+            if isinstance(tags, list) and tags:
+                latest_bridge = str(tags[0].get("name", "")).lstrip("vV").strip() or None
+        except Exception as exc:
+            bridge_error = str(exc)
+
+        ts_cur_t = parse_semver(current_ts)
+        ts_lat_t = parse_semver(latest_ts)
+        br_cur_t = parse_semver(current_bridge)
+        br_lat_t = parse_semver(latest_bridge)
+
+        result = {
+            "runtime": runtime,
+            "can_self_update": can_self_update,
+            "tailscale": {
+                "current": current_ts,
+                "latest": latest_ts,
+                "update_available": bool(ts_cur_t and ts_lat_t and ts_lat_t > ts_cur_t),
+                "error": ts_error,
+            },
+            "bridge": {
+                "current": current_bridge,
+                "latest": latest_bridge,
+                "update_available": bool(br_cur_t and br_lat_t and br_lat_t > br_cur_t),
+                "error": bridge_error,
+            },
+            "checked_at": _utc_now_iso(),
+            "job": dict(self._update_job),
+        }
+        self._cached_update_check = result
+        self._cached_update_checked_monotonic = now
+        return result
+
+    async def start_tailscale_update(self) -> dict:
+        """Upgrade the tailscale package asynchronously on Proxmox LXC / Linux host."""
+        runtime = self._detect_runtime()
+        if runtime == "Docker":
+            raise ValueError(
+                "Docker-Container bitte ueber das Host-Image aktualisieren (docker compose build --pull && docker compose up -d)."
+            )
+
+        async with self._update_lock:
+            if self._update_job.get("running"):
+                raise ValueError("Es laeuft bereits ein Update-Vorgang.")
+            self._update_job = {
+                "running": True,
+                "target": "tailscale",
+                "status": "running",
+                "last_message": "Tailscale-Update gestartet...",
+                "finished_at": None,
+            }
+
+        async def _run_upgrade() -> None:
+            self.logs.add("INFO", "sys", "Starte Tailscale-Paket-Update via apt-get...")
+            try:
+                cmd = [
+                    "env",
+                    "DEBIAN_FRONTEND=noninteractive",
+                    "bash",
+                    "-c",
+                    "apt-get update -qq && apt-get install -y --only-upgrade tailscale",
+                ]
+                proc = await self.runner.start_stream(cmd)
+                assert proc.stdout is not None
+                last_line = ""
+                while True:
+                    line_b = await proc.stdout.readline()
+                    if not line_b:
+                        break
+                    line = line_b.decode("utf-8", errors="replace").strip()
+                    if line:
+                        last_line = line
+                        self.logs.add("INFO", "ts", f"[update] {line}")
+                rc = await proc.wait()
+                self._cached_ts_version = None
+                self._cached_update_check = None
+                new_ver = await self._get_ts_cli_version()
+                if rc == 0:
+                    msg = f"Tailscale erfolgreich aktualisiert ({new_ver or 'aktuell'})."
+                    self.logs.add("INFO", "sys", msg)
+                    self._update_job = {
+                        "running": False,
+                        "target": "tailscale",
+                        "status": "completed",
+                        "last_message": msg,
+                        "finished_at": _utc_now_iso(),
+                    }
+                else:
+                    msg = f"Tailscale-Update fehlgeschlagen (Exit-Code {rc}): {last_line}"
+                    self.logs.add("ERROR", "sys", msg)
+                    self._update_job = {
+                        "running": False,
+                        "target": "tailscale",
+                        "status": "failed",
+                        "last_message": msg,
+                        "finished_at": _utc_now_iso(),
+                    }
+            except Exception as exc:
+                msg = f"Fehler beim Tailscale-Update: {exc}"
+                self.logs.add("ERROR", "sys", msg)
+                self._update_job = {
+                    "running": False,
+                    "target": "tailscale",
+                    "status": "failed",
+                    "last_message": msg,
+                    "finished_at": _utc_now_iso(),
+                }
+
+        self._bg_update_task = asyncio.create_task(_run_upgrade())
+        return {"ok": True, "job": dict(self._update_job)}
+
+    async def start_bridge_update(self) -> dict:
+        """Trigger a detached TS-WG-Bridge self-update via systemd-run on Proxmox LXC."""
+        runtime = self._detect_runtime()
+        if runtime == "Docker":
+            raise ValueError(
+                "Docker-Container bitte ueber das Host-Image aktualisieren (docker compose build --pull && docker compose up -d)."
+            )
+
+        async with self._update_lock:
+            if self._update_job.get("running"):
+                raise ValueError("Es laeuft bereits ein Update-Vorgang.")
+            self._update_job = {
+                "running": True,
+                "target": "bridge",
+                "status": "running",
+                "last_message": "TS-WG-Bridge Update gestartet — Web-UI startet gleich neu...",
+                "finished_at": None,
+            }
+
+        repo_slug = os.getenv("TSWG_REPO", "thenik1996/Tailscale-WireGuard-Bridge")
+        repo_ref = os.getenv("TSWG_REF", "main")
+        installer_url = f"https://raw.githubusercontent.com/{repo_slug}/{repo_ref}/proxmox/install-lxc.sh"
+        shell_cmd = f'sleep 1 && bash -c "$(curl -fsSL {installer_url})"'
+
+        if shutil.which("systemd-run"):
+            unit = f"ts-wg-bridge-update-{int(time.time())}"
+            res = await self.runner.run(
+                ["systemd-run", f"--unit={unit}", "--description=TS-WG-Bridge Self-Update", "/bin/bash", "-c", shell_cmd],
+                timeout=10.0,
+            )
+            if res.returncode != 0:
+                self._update_job["running"] = False
+                self._update_job["status"] = "failed"
+                raise RuntimeError(res.stderr.strip() or "systemd-run fehlgeschlagen")
+        else:
+            await asyncio.create_subprocess_exec("/bin/bash", "-c", shell_cmd, start_new_session=True)
+
+        self.logs.add("INFO", "sys", "TS-WG-Bridge Self-Update gestartet (Dienst startet automatisch neu).")
+        return {"ok": True, "job": dict(self._update_job)}
+
     async def get_full_status(self) -> dict:
         wg, ts, diag = await asyncio.gather(
             self.get_wg_status(),
@@ -887,10 +1267,27 @@ class BridgeManager:
         else:
             bridge_state = "unconfigured"
 
+        update_summary = None
+        if self._cached_update_check is not None:
+            update_summary = {
+                "tailscale_update_available": self._cached_update_check["tailscale"]["update_available"],
+                "tailscale_latest": self._cached_update_check["tailscale"]["latest"],
+                "bridge_update_available": self._cached_update_check["bridge"]["update_available"],
+                "bridge_latest": self._cached_update_check["bridge"]["latest"],
+                "checked_at": self._cached_update_check["checked_at"],
+            }
+
         return {
             "bridge_state": bridge_state,
+            "bridge_version": get_bridge_version(),
             "timestamp": _utc_now_iso(),
             "wireguard": wg,
             "tailscale": ts,
             "diagnostics": diag,
+            "traffic": self.traffic.snapshot(),
+            "updates": {
+                "summary": update_summary,
+                "job": dict(self._update_job),
+                "can_self_update": diag["runtime"] in ("Proxmox LXC", "Linux Host"),
+            },
         }

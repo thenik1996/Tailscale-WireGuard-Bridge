@@ -8,12 +8,13 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.bridge import BridgeManager
+from app.auth import SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, AuthManager
+from app.bridge import BridgeManager, get_bridge_version
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -34,9 +35,65 @@ class TailscaleConnectRequest(BaseModel):
     hostname: str | None = Field(default=None, description="Optionaler Tailscale-Hostname")
 
 
-def create_app(manager: BridgeManager | None = None) -> FastAPI:
+class AuthSetupRequest(BaseModel):
+    password: str = Field(..., min_length=8)
+
+
+class AuthLoginRequest(BaseModel):
+    password: str
+    totp_code: str | None = None
+
+
+class AuthChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=8)
+
+
+class TotpVerifyRequest(BaseModel):
+    code: str
+
+
+class TotpDisableRequest(BaseModel):
+    password: str
+    code: str
+
+
+def _is_https_request(request: Request) -> bool:
+    proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or proto == "https"
+
+
+def _set_session_cookie(response: Response, request: Request, token: str) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+
+
+def create_app(
+    manager: BridgeManager | None = None,
+    auth_manager: AuthManager | None = None,
+) -> FastAPI:
     bridge = manager or BridgeManager()
+    auth_enabled = os.getenv("DISABLE_AUTH", "0") != "1"
+    auth = auth_manager or AuthManager(config_dir=bridge.config_dir, enabled=auth_enabled)
+
     dns_interval = max(15, int(os.getenv("DNS_RERESOLVE_INTERVAL", "60")))
+    traffic_interval = max(1, int(os.getenv("TRAFFIC_SAMPLE_INTERVAL", "2")))
+
+    async def require_auth(request: Request) -> None:
+        if not auth.enabled:
+            return
+        if not auth.is_configured():
+            raise HTTPException(status_code=401, detail="Ersteinrichtung erforderlich: Bitte Admin-Passwort festlegen.")
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if not auth.verify_session_token(token):
+            raise HTTPException(status_code=401, detail="Nicht angemeldet.")
 
     async def dns_reresolve_worker() -> None:
         while True:
@@ -48,23 +105,47 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
             except Exception as exc:
                 bridge.logs.add("WARN", "dns", f"Unerwarteter Fehler im DynDNS-Worker: {exc}")
 
+    async def traffic_sampler_worker() -> None:
+        bridge.traffic.sample()
+        while True:
+            try:
+                await asyncio.sleep(traffic_interval)
+                bridge.traffic.sample()
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                bridge.logs.add("WARN", "sys", f"Fehler beim Lesen der Traffic-Zähler: {exc}")
+
+    async def initial_update_probe() -> None:
+        try:
+            await asyncio.sleep(2)
+            await bridge.get_update_status(force=False)
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
-        bridge.logs.add("INFO", "sys", "TS-WG-Bridge Backend gestartet.")
-        worker_task = asyncio.create_task(dns_reresolve_worker())
+        bridge.logs.add("INFO", "sys", f"TS-WG-Bridge v{get_bridge_version()} Backend gestartet.")
+        dns_task = asyncio.create_task(dns_reresolve_worker())
+        traffic_task = asyncio.create_task(traffic_sampler_worker())
+        probe_task = asyncio.create_task(initial_update_probe())
         try:
             yield
         finally:
-            worker_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await worker_task
+            for t in (dns_task, traffic_task, probe_task):
+                t.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await t
 
     app = FastAPI(
         title="Tailscale-WireGuard-Bridge (TS-WG-Bridge)",
-        version="1.0.0",
+        version=get_bridge_version(),
         lifespan=lifespan,
     )
     app.state.bridge = bridge
+    app.state.auth = auth
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -83,16 +164,112 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
             status_code=200,
             content={
                 "status": "ok",
+                "version": get_bridge_version(),
                 "tailscaled_available": ts.get("available", False),
                 "wg_has_config": bridge.wg_conf_path.exists(),
             },
         )
 
-    @app.get("/api/status")
+    # --- Authentication & Optional 2FA Endpoints ---
+
+    @app.get("/api/auth/status")
+    async def auth_status(request: Request):
+        configured = auth.is_configured() if auth.enabled else True
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        authenticated = (not auth.enabled) or (configured and auth.verify_session_token(token))
+        return {
+            "enabled": auth.enabled,
+            "configured": configured,
+            "authenticated": authenticated,
+            "totp_enabled": auth.is_totp_enabled() if auth.enabled else False,
+        }
+
+    @app.post("/api/auth/setup")
+    async def auth_setup(payload: AuthSetupRequest, request: Request, response: Response):
+        if not auth.enabled:
+            return {"ok": True, "authenticated": True}
+        try:
+            auth.setup_initial_password(payload.password)
+            token = auth.create_session_token()
+            _set_session_cookie(response, request, token)
+            bridge.logs.add("INFO", "sys", "Admin-Passwort bei Ersteinrichtung festgelegt.")
+            return {"ok": True, "authenticated": True}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/auth/login")
+    async def auth_login(payload: AuthLoginRequest, request: Request, response: Response):
+        if not auth.enabled:
+            return {"authenticated": True, "requires_totp": False}
+        client_ip = request.client.host if request.client else "unknown"
+        try:
+            result = auth.verify_login(payload.password, totp_code=payload.totp_code, client_ip=client_ip)
+        except TimeoutError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except PermissionError as exc:
+            bridge.logs.add("WARN", "sys", f"Fehlgeschlagener Login-Versuch ({client_ip}).")
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+        if result.get("authenticated"):
+            token = auth.create_session_token()
+            _set_session_cookie(response, request, token)
+            bridge.logs.add("INFO", "sys", f"Admin angemeldet ({client_ip}).")
+        return result
+
+    @app.post("/api/auth/logout")
+    async def auth_logout(response: Response):
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+        return {"ok": True}
+
+    @app.post("/api/auth/password", dependencies=[Depends(require_auth)])
+    async def auth_change_password(payload: AuthChangePasswordRequest, request: Request, response: Response):
+        try:
+            auth.change_password(payload.current_password, payload.new_password)
+            token = auth.create_session_token()
+            _set_session_cookie(response, request, token)
+            bridge.logs.add("INFO", "sys", "Admin-Passwort aktualisiert.")
+            return {"ok": True}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/auth/2fa/setup", dependencies=[Depends(require_auth)])
+    async def auth_2fa_setup():
+        try:
+            return auth.begin_totp_setup()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/auth/2fa/enable", dependencies=[Depends(require_auth)])
+    async def auth_2fa_enable(payload: TotpVerifyRequest):
+        try:
+            auth.enable_totp(payload.code)
+            bridge.logs.add("INFO", "sys", "2-Faktor-Authentifizierung (TOTP) aktiviert.")
+            return {"ok": True, "totp_enabled": True}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/auth/2fa/disable", dependencies=[Depends(require_auth)])
+    async def auth_2fa_disable(payload: TotpDisableRequest):
+        try:
+            auth.disable_totp(payload.password, payload.code)
+            bridge.logs.add("INFO", "sys", "2-Faktor-Authentifizierung (TOTP) deaktiviert.")
+            return {"ok": True, "totp_enabled": False}
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # --- Protected Bridge & System Endpoints ---
+
+    @app.get("/api/status", dependencies=[Depends(require_auth)])
     async def get_status():
         return await bridge.get_full_status()
 
-    @app.post("/api/wireguard/upload")
+    @app.post("/api/wireguard/upload", dependencies=[Depends(require_auth)])
     async def upload_wireguard_config(
         file: UploadFile | None = File(default=None),
         config_text: str | None = Form(default=None),
@@ -134,7 +311,7 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
             bridge.logs.add("ERROR", "wg", f"Fehler beim Verarbeiten der Konfiguration: {exc}")
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.put("/api/wireguard/subnets")
+    @app.put("/api/wireguard/subnets", dependencies=[Depends(require_auth)])
     async def update_wireguard_subnets(payload: SubnetsUpdateRequest):
         try:
             res = await bridge.update_target_subnets(payload.target_subnets)
@@ -151,7 +328,7 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/wireguard/up")
+    @app.post("/api/wireguard/up", dependencies=[Depends(require_auth)])
     async def wireguard_up():
         try:
             return await bridge.wg_up()
@@ -160,14 +337,14 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/wireguard/down")
+    @app.post("/api/wireguard/down", dependencies=[Depends(require_auth)])
     async def wireguard_down():
         try:
             return await bridge.wg_down()
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/wireguard/restart")
+    @app.post("/api/wireguard/restart", dependencies=[Depends(require_auth)])
     async def wireguard_restart():
         try:
             return await bridge.wg_restart()
@@ -176,18 +353,18 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.get("/api/wireguard/config")
+    @app.get("/api/wireguard/config", dependencies=[Depends(require_auth)])
     async def get_wireguard_config():
         return bridge.get_wg_config_preview()
 
-    @app.delete("/api/wireguard/config")
+    @app.delete("/api/wireguard/config", dependencies=[Depends(require_auth)])
     async def delete_wireguard_config():
         try:
             return await bridge.wg_delete_config()
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/tailscale/connect")
+    @app.post("/api/tailscale/connect", dependencies=[Depends(require_auth)])
     async def connect_tailscale(payload: TailscaleConnectRequest | None = None):
         try:
             routes = payload.routes if payload else None
@@ -198,25 +375,51 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/tailscale/disconnect")
+    @app.post("/api/tailscale/disconnect", dependencies=[Depends(require_auth)])
     async def disconnect_tailscale():
         try:
             return await bridge.disconnect_tailscale()
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/tailscale/logout")
+    @app.post("/api/tailscale/logout", dependencies=[Depends(require_auth)])
     async def logout_tailscale():
         try:
             return await bridge.logout_tailscale()
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    @app.post("/api/diagnostics/reresolve")
+    @app.post("/api/diagnostics/reresolve", dependencies=[Depends(require_auth)])
     async def trigger_dns_reresolve():
         return await bridge.reresolve_endpoint_dns(force=True)
 
-    @app.get("/api/logs")
+    @app.get("/api/updates", dependencies=[Depends(require_auth)])
+    async def get_updates():
+        return await bridge.get_update_status(force=False)
+
+    @app.post("/api/updates/check", dependencies=[Depends(require_auth)])
+    async def check_updates():
+        return await bridge.get_update_status(force=True)
+
+    @app.post("/api/updates/tailscale", status_code=202, dependencies=[Depends(require_auth)])
+    async def update_tailscale():
+        try:
+            return await bridge.start_tailscale_update()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @app.post("/api/updates/bridge", status_code=202, dependencies=[Depends(require_auth)])
+    async def update_bridge():
+        try:
+            return await bridge.start_bridge_update()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @app.get("/api/logs", dependencies=[Depends(require_auth)])
     async def get_logs(
         source: str | None = Query(default=None),
         level: str | None = Query(default=None),
@@ -224,7 +427,7 @@ def create_app(manager: BridgeManager | None = None) -> FastAPI:
     ):
         return {"entries": bridge.logs.list(source=source, level=level, limit=limit)}
 
-    @app.delete("/api/logs")
+    @app.delete("/api/logs", dependencies=[Depends(require_auth)])
     async def clear_logs():
         bridge.logs.clear()
         bridge.logs.add("INFO", "sys", "Log-Ansicht geleert.")

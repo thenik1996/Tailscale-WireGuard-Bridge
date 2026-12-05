@@ -130,500 +130,666 @@
 <body class="min-h-screen transition-colors duration-200">
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0" aria-live="polite"></div>
 
-  <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800/90 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-sm">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-0 sm:min-h-[4rem] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg bg-slate-900 dark:bg-slate-800 flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 12h14"/>
-            <path d="m9 8-4 4 4 4"/>
-            <path d="m15 8 4 4-4 4"/>
-          </svg>
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="text-slate-900 dark:text-slate-100 whitespace-nowrap">TS-WG-Bridge</h1>
-            <span id="runtime-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-              Linux
-            </span>
+  <!-- Auth Gate Screen (Setup Password or Login + Optional 2FA) -->
+  <section id="auth-screen" class="hidden min-h-screen flex flex-col justify-center items-center px-4 py-10">
+    <div class="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-xl p-6 sm:p-7 space-y-5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-slate-900 dark:bg-slate-800 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"/><path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/>
+            </svg>
           </div>
-          <p class="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block" data-i18n="subtitle">
-            Tailscale &amp; FRITZ!Box WireGuard Subnet-Gateway
-          </p>
+          <div>
+            <h1 class="text-slate-900 dark:text-slate-100">TS-WG-Bridge</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400" id="auth-subtitle">Portal-Zugang</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-auth-lang" type="button" class="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
+            DE
+          </button>
+          <button id="btn-auth-theme" type="button" class="p-1.5 rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" aria-label="Theme umschalten">
+            <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0 sm:order-last">
-        <button id="btn-refresh" type="button" title="Aktualisieren" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" aria-label="Status aktualisieren">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
-            <path d="M21 3v5h-5"/>
-          </svg>
+      <!-- First-Run Admin Password Setup Form -->
+      <form id="form-auth-setup" class="hidden space-y-4">
+        <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="auth_setup_desc">
+          Lege ein Admin-Passwort fest, um die Weboberfläche und gespeicherte WireGuard-Schlüssel zu schützen.
+        </p>
+        <div class="space-y-3">
+          <div>
+            <label for="setup-password" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="label_new_pw">
+              Neues Passwort (mind. 8 Zeichen)
+            </label>
+            <input id="setup-password" type="password" required minlength="8" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-sm text-slate-900 dark:text-slate-100" />
+          </div>
+          <div>
+            <label for="setup-password-confirm" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="label_confirm_pw">
+              Passwort bestätigen
+            </label>
+            <input id="setup-password-confirm" type="password" required minlength="8" autocomplete="new-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-sm text-slate-900 dark:text-slate-100" />
+          </div>
+        </div>
+        <p id="setup-error" class="hidden text-xs text-rose-600 dark:text-rose-400 font-medium"></p>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors" data-i18n="btn_save_start">
+          Passwort speichern &amp; starten
         </button>
+      </form>
 
-        <button id="btn-lang" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-          DE
+      <!-- Login Form -->
+      <form id="form-auth-login" class="hidden space-y-4">
+        <div class="space-y-3">
+          <div>
+            <label for="login-password" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="label_password">
+              Admin-Passwort
+            </label>
+            <input id="login-password" type="password" required autocomplete="current-password" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-sm text-slate-900 dark:text-slate-100" />
+          </div>
+          <div id="login-totp-wrap" class="hidden">
+            <label for="login-totp" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="label_totp">
+              2FA-Einmalcode (6 Ziffern aus Authenticator-App)
+            </label>
+            <input id="login-totp" type="text" inputmode="numeric" pattern="[0-9 ]{6,8}" maxlength="8" autocomplete="one-time-code" placeholder="123456" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 font-mono text-sm tracking-widest text-slate-900 dark:text-slate-100" />
+          </div>
+        </div>
+        <p id="login-error" class="hidden text-xs text-rose-600 dark:text-rose-400 font-medium"></p>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors" data-i18n="btn_login">
+          Anmelden
         </button>
-
-        <button id="btn-theme" type="button" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" aria-label="Theme umschalten">
-          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
-          </svg>
-          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-2">
-        <span id="global-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">
-          <span id="global-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-          <span id="global-status-text">Lade...</span>
-        </span>
-        <span id="runtime-badge-mobile" class="sm:hidden inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          Linux
-        </span>
-      </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="login_recovery_hint">
+          Zugangsdaten vergessen? Auf dem Server /config/auth.json löschen und den Dienst neu starten.
+        </p>
+      </form>
     </div>
-  </header>
+  </section>
 
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <!-- Signature Element: Live Bridge Topology Strip (single container with hairline columns) -->
-    <section aria-label="Bridge Topology" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
-      <div class="grid grid-cols-1 md:grid-cols-11 items-center divide-y md:divide-y-0 md:divide-x divide-slate-200/80 dark:divide-slate-800">
-        <!-- Node 1: Tailnet -->
-        <div class="md:col-span-3 px-4 py-3.5 flex items-center justify-between gap-2">
+  <!-- Main Authenticated Dashboard Shell -->
+  <div id="app-shell" class="hidden">
+    <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800/90 bg-white/95 dark:bg-[#090D16]/95 backdrop-blur-sm">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 sm:py-0 sm:min-h-[4rem] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-slate-900 dark:bg-slate-800 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"/><path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/>
+            </svg>
+          </div>
           <div class="min-w-0">
             <div class="flex items-center gap-2">
-              <span id="topo-ts-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
-              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">Tailnet</span>
+              <h1 class="text-slate-900 dark:text-slate-100 whitespace-nowrap">TS-WG-Bridge</h1>
+              <span id="bridge-version-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                v1.2.0
+              </span>
+              <span id="runtime-badge" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                Linux
+              </span>
             </div>
-            <p id="topo-ts-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Offline</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block" data-i18n="subtitle">
+              Tailscale &amp; FRITZ!Box WireGuard Subnet-Gateway
+            </p>
           </div>
-          <svg class="hidden md:block w-10 h-4 shrink-0" viewBox="0 0 40 12" fill="none" aria-hidden="true">
-            <line id="topo-line-ts" x1="2" y1="6" x2="38" y2="6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
-          </svg>
         </div>
 
-        <!-- Node 2: Bridge Gateway -->
-        <div class="md:col-span-4 px-4 py-3.5 flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span id="topo-nat-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
-              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="topo_bridge">Bridge NAT &amp; Routing</span>
-            </div>
-            <p id="topo-nat-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">MASQUERADE · ip_forward</p>
-          </div>
-          <span id="topo-approval-badge" class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            NAT
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 sm:order-last">
+          <button id="btn-security" type="button" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" title="Sicherheit & 2FA" aria-label="Sicherheit und 2FA">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          </button>
+
+          <button id="btn-refresh" type="button" title="Aktualisieren" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" aria-label="Status aktualisieren">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+            </svg>
+          </button>
+
+          <button id="btn-lang" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            DE
+          </button>
+
+          <button id="btn-theme" type="button" class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" aria-label="Theme umschalten">
+            <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+
+          <button id="btn-portal-logout" type="button" class="hidden p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-rose-500/10 hover:text-rose-500 transition-colors" title="Abmelden" aria-label="Vom Portal abmelden">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-2">
+          <span id="global-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 whitespace-nowrap">
+            <span id="global-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="global-status-text">Lade...</span>
+          </span>
+          <span id="runtime-badge-mobile" class="md:hidden inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            Linux
           </span>
         </div>
+      </div>
+    </header>
 
-        <!-- Node 3: WireGuard + Target Subnet -->
-        <div class="md:col-span-4 px-4 py-3.5 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <svg class="hidden md:block w-10 h-4 shrink-0" viewBox="0 0 40 12" fill="none" aria-hidden="true">
-              <line id="topo-line-wg" x1="2" y1="6" x2="38" y2="6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
-            </svg>
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <!-- Signature Element: Live Bridge Topology Strip -->
+      <section aria-label="Bridge Topology" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
+        <div class="grid grid-cols-1 md:grid-cols-11 items-center divide-y md:divide-y-0 md:divide-x divide-slate-200/80 dark:divide-slate-800">
+          <div class="md:col-span-3 px-4 py-3.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <span id="topo-wg-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
-                <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="topo_target">FRITZ!Box Ziel-Subnetz</span>
+                <span id="topo-ts-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">Tailnet</span>
               </div>
-              <p id="topo-wg-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Nicht konfiguriert</p>
+              <p id="topo-ts-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Offline</p>
             </div>
+            <svg class="hidden md:block w-10 h-4 shrink-0" viewBox="0 0 40 12" fill="none" aria-hidden="true">
+              <line id="topo-line-ts" x1="2" y1="6" x2="38" y2="6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+            </svg>
           </div>
-          <span id="topo-hs-badge" class="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Idle</span>
-        </div>
-      </div>
-    </section>
 
-    <!-- Dashboard Overview: Two Side-by-Side Status Cards -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5" aria-label="Tunnel Status">
-      <!-- WireGuard Card -->
-      <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col">
-        <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
-              </svg>
+          <div class="md:col-span-4 px-4 py-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span id="topo-nat-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="topo_bridge">Bridge NAT &amp; Routing</span>
+              </div>
+              <p id="topo-nat-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">MASQUERADE · ip_forward</p>
+            </div>
+            <span id="topo-approval-badge" class="shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              NAT
             </span>
-            <div>
-              <h2 class="text-slate-900 dark:text-slate-100">WireGuard Tunnel</h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400" id="wg-iface-subtitle">wg0</p>
-            </div>
-          </div>
-          <span id="wg-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-            <span>Inaktiv</span>
-          </span>
-        </div>
-
-        <div class="p-5 space-y-3 flex-1">
-          <div class="flex items-start justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_target_subnet">Ziel-Subnetz</span>
-            <div id="wg-subnets-list" class="flex flex-wrap justify-end gap-1.5 font-mono text-xs text-slate-500">Keine</div>
           </div>
 
-          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_endpoint">Endpoint</span>
-            <div class="text-right min-w-0">
-              <span id="wg-endpoint" class="font-mono text-xs text-slate-800 dark:text-slate-200 break-all">Nicht gesetzt</span>
-              <p id="wg-resolved-ip" class="font-mono text-[11px] text-slate-500 dark:text-slate-400"></p>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_handshake">Letzter Handshake</span>
-            <span id="wg-handshake" class="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">Kein Handshake</span>
-          </div>
-
-          <div class="flex items-center justify-between gap-4 py-1">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_transfer">Datentransfer</span>
-            <div class="flex items-center gap-3 font-mono text-xs tabular-nums">
-              <span class="text-emerald-600 dark:text-emerald-400">RX: <span id="wg-rx">0 B</span></span>
-              <span class="text-sky-600 dark:text-sky-400">TX: <span id="wg-tx">0 B</span></span>
-            </div>
-          </div>
-        </div>
-
-        <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-[#0B111E]/70 border-t border-slate-200/80 dark:border-slate-800 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="btn-wg-up" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_start">
-              Starten
-            </button>
-            <button id="btn-wg-down" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_stop">
-              Trennen
-            </button>
-            <button id="btn-wg-restart" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_restart">
-              Neustarten
-            </button>
-          </div>
-          <button id="btn-view-wg-conf" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors" data-i18n="btn_view_config">
-            Config anzeigen
-          </button>
-        </div>
-      </article>
-
-      <!-- Tailscale Card -->
-      <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col">
-        <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/>
-                <circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/>
-                <circle cx="12" cy="18" r="2"/>
+          <div class="md:col-span-4 px-4 py-3.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <svg class="hidden md:block w-10 h-4 shrink-0" viewBox="0 0 40 12" fill="none" aria-hidden="true">
+                <line id="topo-line-wg" x1="2" y1="6" x2="38" y2="6" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
               </svg>
-            </span>
-            <div>
-              <h2 class="text-slate-900 dark:text-slate-100">Tailscale Subnet-Router</h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400" id="ts-tailnet-subtitle">Tailscale Daemon</p>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span id="topo-wg-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                  <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="topo_target">FRITZ!Box Ziel-Subnetz</span>
+                </div>
+                <p id="topo-wg-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">Nicht konfiguriert</p>
+              </div>
             </div>
+            <span id="topo-hs-badge" class="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">Idle</span>
           </div>
-          <span id="ts-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-            <span>Inaktiv</span>
-          </span>
         </div>
+      </section>
 
-        <div class="p-5 space-y-3 flex-1">
-          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_ip">Tailscale-IP</span>
-            <div class="flex items-center gap-2 min-w-0">
-              <span id="ts-ipv4" class="font-mono text-xs text-slate-800 dark:text-slate-200">Nicht zugewiesen</span>
-              <button id="btn-copy-ts-ip" type="button" class="hidden p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400" title="IP kopieren" aria-label="Tailscale-IP kopieren">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+      <!-- Dashboard Overview: Two Side-by-Side Status Cards -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-5" aria-label="Tunnel Status">
+        <!-- WireGuard Card -->
+        <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
                 </svg>
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_node">Gerätename / Konto</span>
-            <span id="ts-node-info" class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate">Nicht angemeldet</span>
-          </div>
-
-          <div class="flex items-start justify-between gap-4 py-1">
-            <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_routes">Angekündigte Routen</span>
-            <div id="ts-routes-list" class="flex flex-wrap justify-end gap-1.5 font-mono text-xs text-slate-500">Keine</div>
-          </div>
-        </div>
-
-        <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-[#0B111E]/70 border-t border-slate-200/80 dark:border-slate-800 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="btn-ts-connect-card" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_ts_connect">
-              Tailscale verbinden
-            </button>
-            <button id="btn-ts-down" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_stop">
-              Trennen
-            </button>
-          </div>
-          <button id="btn-ts-logout" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition-colors" data-i18n="btn_logout">
-            Abmelden
-          </button>
-        </div>
-      </article>
-    </section>
-
-    <!-- Step-by-Step Setup Wizard -->
-    <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
-      <button id="btn-toggle-wizard" type="button" class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
-        <span class="flex items-center gap-3">
-          <h2 class="text-slate-900 dark:text-slate-100" data-i18n="wizard_title">
-            Schritt-für-Schritt-Einrichtung
-          </h2>
-          <span id="wizard-progress-pill" class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-sky-500/10 text-sky-600 dark:text-sky-400">
-            0 / 3
-          </span>
-        </span>
-        <svg id="wizard-chevron" class="w-4 h-4 text-slate-500 transition-transform duration-200 rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6"/>
-        </svg>
-      </button>
-
-      <div id="wizard-body" class="border-t border-slate-200/80 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800">
-        <!-- Step 1: Upload & Sanitize WireGuard Config -->
-        <div class="p-5 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-4">
-            <div class="flex items-center gap-3">
-              <span id="step1-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-sky-600 text-white shrink-0">1</span>
+              </span>
               <div>
-                <h3 class="text-slate-900 dark:text-slate-100" data-i18n="step1_title">
-                  FRITZ!Box WireGuard-Konfiguration (.conf) hochladen
-                </h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-i18n="step1_desc">
-                  Entfernt automatisch 0.0.0.0/0, ::/0 sowie problematische DNS-Zeilen und injiziert NAT-Masquerading.
-                </p>
+                <h2 class="text-slate-900 dark:text-slate-100">WireGuard Tunnel</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400" id="wg-iface-subtitle">wg0</p>
               </div>
             </div>
-            <div class="flex items-center gap-1 rounded-lg p-0.5 bg-slate-100 dark:bg-[#0B111E] shrink-0">
-              <button id="tab-upload-file" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm" data-i18n="tab_file">
-                Datei
-              </button>
-              <button id="tab-upload-paste" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400" data-i18n="tab_paste">
-                Text einfügen
-              </button>
-            </div>
+            <span id="wg-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span>Inaktiv</span>
+            </span>
           </div>
 
-          <div id="panel-upload-file">
-            <label id="dropzone" for="wg-file-input" class="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0B111E]/70 hover:border-sky-500 dark:hover:border-sky-500 px-6 py-7 cursor-pointer transition-colors text-center">
-              <svg class="w-8 h-8 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="17 8 12 3 7 8"/>
-                <line x1="12" x2="12" y1="3" y2="15"/>
+          <div class="p-5 space-y-3 flex-1">
+            <div class="flex items-start justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_target_subnet">Ziel-Subnetz</span>
+              <div id="wg-subnets-list" class="flex flex-wrap justify-end gap-1.5 font-mono text-xs text-slate-500">Keine</div>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_endpoint">Endpoint</span>
+              <div class="text-right min-w-0">
+                <span id="wg-endpoint" class="font-mono text-xs text-slate-800 dark:text-slate-200 break-all">Nicht gesetzt</span>
+                <p id="wg-resolved-ip" class="font-mono text-[11px] text-slate-500 dark:text-slate-400"></p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_handshake">Letzter Handshake</span>
+              <span id="wg-handshake" class="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">Kein Handshake</span>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="wg_transfer">Datentransfer</span>
+              <div class="flex items-center gap-3 font-mono text-xs tabular-nums">
+                <span class="text-emerald-600 dark:text-emerald-400">RX: <span id="wg-rx">0 B</span></span>
+                <span class="text-sky-600 dark:text-sky-400">TX: <span id="wg-tx">0 B</span></span>
+              </div>
+            </div>
+
+            <!-- Live Throughput Chart (WireGuard) -->
+            <div class="pt-1 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-500 dark:text-slate-400" data-i18n="live_throughput">Live-Durchsatz (2 Min.)</span>
+                <div class="flex items-center gap-3 font-mono tabular-nums">
+                  <span class="text-emerald-600 dark:text-emerald-400">↓ <span id="wg-rate-rx">0 B/s</span></span>
+                  <span class="text-sky-600 dark:text-sky-400">↑ <span id="wg-rate-tx">0 B/s</span></span>
+                  <span class="text-slate-400" id="wg-rate-peak">Peak: 0 B/s</span>
+                </div>
+              </div>
+              <svg id="wg-traffic-svg" class="w-full h-11 rounded-md bg-slate-50 dark:bg-[#0B111E]" viewBox="0 0 280 44" preserveAspectRatio="none" aria-label="WireGuard Durchsatz">
+                <line x1="0" y1="22" x2="280" y2="22" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="1" stroke-dasharray="2 3"/>
+                <path id="wg-area-rx" d="" fill="rgba(16,185,129,0.14)"/>
+                <path id="wg-line-rx" d="" fill="none" stroke="#10B981" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+                <path id="wg-line-tx" d="" fill="none" stroke="#38BDF8" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
               </svg>
-              <span class="text-sm font-medium text-slate-700 dark:text-slate-200" data-i18n="dropzone_label">
-                .conf-Datei hierher ziehen oder klicken zum Auswählen
-              </span>
-              <span class="text-xs text-slate-500 dark:text-slate-400" data-i18n="dropzone_hint">
-                Unterstützt FRITZ!Box WireGuard-Exporte (wg_config.conf / wg0.conf)
-              </span>
-              <input id="wg-file-input" type="file" accept=".conf,.txt" class="sr-only" />
-            </label>
+            </div>
           </div>
 
-          <div id="panel-upload-paste" class="hidden space-y-2.5">
-            <textarea id="wg-paste-input" rows="7" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 192.168.178.201/24&#10;&#10;[Peer]&#10;PublicKey = ...&#10;AllowedIPs = 192.168.178.0/24, 0.0.0.0/0&#10;Endpoint = beispiel.myfritz.net:51820" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3.5 py-2.5 font-mono text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"></textarea>
-            <div class="flex justify-end">
-              <button id="btn-parse-paste" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white transition-colors" data-i18n="btn_parse_save">
-                Konfiguration prüfen &amp; speichern
+          <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-[#0B111E]/70 border-t border-slate-200/80 dark:border-slate-800 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-wg-up" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_start">
+                Starten
+              </button>
+              <button id="btn-wg-down" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_stop">
+                Trennen
+              </button>
+              <button id="btn-wg-restart" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_restart">
+                Neustarten
               </button>
             </div>
+            <button id="btn-view-wg-conf" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors" data-i18n="btn_view_config">
+              Config anzeigen
+            </button>
           </div>
+        </article>
 
-          <!-- Sanitization Summary + Subnet Correction (flat tonal band, no nested card border) -->
-          <div id="sanitization-panel" class="hidden rounded-lg bg-slate-50 dark:bg-[#0B111E] p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="sanitization_title">
-                Automatische Bereinigung &amp; erkanntes Ziel-Subnetz
+        <!-- Tailscale Card -->
+        <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/>
+                  <circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/>
+                  <circle cx="12" cy="18" r="2"/>
+                </svg>
               </span>
-              <div id="sanitization-badges" class="flex flex-wrap gap-1.5"></div>
-            </div>
-
-            <p id="sanitization-warning" class="hidden rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"></p>
-
-            <div class="flex flex-col sm:flex-row sm:items-end gap-3">
-              <div class="flex-1">
-                <label for="target-subnets-input" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="subnet_input_label">
-                  Ziel-Subnetz(e) (kommagetrennt, vor dem Start anpassbar)
-                </label>
-                <input id="target-subnets-input" type="text" placeholder="192.168.178.0/24" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
-              </div>
-              <button id="btn-apply-start-wg" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shrink-0 transition-colors" data-i18n="btn_apply_start_wg">
-                Speichern &amp; WireGuard starten
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Step 2: Connect Tailscale -->
-        <div class="p-5 space-y-3">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <span id="step2-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">2</span>
               <div>
-                <h3 class="text-slate-900 dark:text-slate-100" data-i18n="step2_title">
-                  Tailscale verbinden &amp; Subnet-Route ankündigen
-                </h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  <span data-i18n="step2_desc">Führt</span>
-                  <code class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">tailscale up --advertise-routes=<span id="step2-route-preview">...</span> --accept-dns=false</code>
-                  <span data-i18n="step2_desc_end">aus.</span>
+                <h2 class="text-slate-900 dark:text-slate-100">Tailscale Subnet-Router</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400" id="ts-tailnet-subtitle">Tailscale Daemon</p>
+              </div>
+            </div>
+            <span id="ts-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span>Inaktiv</span>
+            </span>
+          </div>
+
+          <div class="p-5 space-y-3 flex-1">
+            <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_ip">Tailscale-IP</span>
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="ts-ipv4" class="font-mono text-xs text-slate-800 dark:text-slate-200">Nicht zugewiesen</span>
+                <button id="btn-copy-ts-ip" type="button" class="hidden p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400" title="IP kopieren" aria-label="Tailscale-IP kopieren">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_node">Gerätename / Konto</span>
+              <span id="ts-node-info" class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate">Nicht angemeldet</span>
+            </div>
+
+            <div class="flex items-center justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_version">Tailscale-Version</span>
+              <div class="flex items-center gap-2">
+                <span id="ts-version-text" class="font-mono text-xs text-slate-800 dark:text-slate-200">Unbekannt</span>
+                <span id="ts-update-pill" class="hidden inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/15 text-amber-700 dark:text-amber-300"></span>
+              </div>
+            </div>
+
+            <div class="flex items-start justify-between gap-4 py-1 border-b border-slate-100 dark:border-slate-800/70">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0" data-i18n="ts_routes">Angekündigte Routen</span>
+              <div id="ts-routes-list" class="flex flex-wrap justify-end gap-1.5 font-mono text-xs text-slate-500">Keine</div>
+            </div>
+
+            <!-- Live Throughput Chart (Tailscale) -->
+            <div class="pt-1 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-500 dark:text-slate-400" data-i18n="live_throughput">Live-Durchsatz (2 Min.)</span>
+                <div class="flex items-center gap-3 font-mono tabular-nums">
+                  <span class="text-emerald-600 dark:text-emerald-400">↓ <span id="ts-rate-rx">0 B/s</span></span>
+                  <span class="text-sky-600 dark:text-sky-400">↑ <span id="ts-rate-tx">0 B/s</span></span>
+                  <span class="text-slate-400" id="ts-rate-peak">Peak: 0 B/s</span>
+                </div>
+              </div>
+              <svg id="ts-traffic-svg" class="w-full h-11 rounded-md bg-slate-50 dark:bg-[#0B111E]" viewBox="0 0 280 44" preserveAspectRatio="none" aria-label="Tailscale Durchsatz">
+                <line x1="0" y1="22" x2="280" y2="22" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="1" stroke-dasharray="2 3"/>
+                <path id="ts-area-rx" d="" fill="rgba(16,185,129,0.14)"/>
+                <path id="ts-line-rx" d="" fill="none" stroke="#10B981" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+                <path id="ts-line-tx" d="" fill="none" stroke="#38BDF8" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-[#0B111E]/70 border-t border-slate-200/80 dark:border-slate-800 rounded-b-xl flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-ts-connect-card" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_ts_connect">
+                Tailscale verbinden
+              </button>
+              <button id="btn-ts-down" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" data-i18n="btn_stop">
+                Trennen
+              </button>
+            </div>
+            <button id="btn-ts-logout" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition-colors" data-i18n="btn_logout">
+              Abmelden
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Step-by-Step Setup Wizard -->
+      <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
+        <button id="btn-toggle-wizard" type="button" class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+          <span class="flex items-center gap-3">
+            <h2 class="text-slate-900 dark:text-slate-100" data-i18n="wizard_title">
+              Schritt-für-Schritt-Einrichtung
+            </h2>
+            <span id="wizard-progress-pill" class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              0 / 3
+            </span>
+          </span>
+          <svg id="wizard-chevron" class="w-4 h-4 text-slate-500 transition-transform duration-200 rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <div id="wizard-body" class="border-t border-slate-200/80 dark:border-slate-800 divide-y divide-slate-200/80 dark:divide-slate-800">
+          <!-- Step 1 -->
+          <div class="p-5 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <span id="step1-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-sky-600 text-white shrink-0">1</span>
+                <div>
+                  <h3 class="text-slate-900 dark:text-slate-100" data-i18n="step1_title">
+                    FRITZ!Box WireGuard-Konfiguration (.conf) hochladen
+                  </h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-i18n="step1_desc">
+                    Entfernt automatisch 0.0.0.0/0, ::/0 sowie problematische DNS-Zeilen und injiziert NAT-Masquerading.
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 rounded-lg p-0.5 bg-slate-100 dark:bg-[#0B111E] shrink-0">
+                <button id="tab-upload-file" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm" data-i18n="tab_file">
+                  Datei
+                </button>
+                <button id="tab-upload-paste" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400" data-i18n="tab_paste">
+                  Text einfügen
+                </button>
+              </div>
+            </div>
+
+            <div id="panel-upload-file">
+              <label id="dropzone" for="wg-file-input" class="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0B111E]/70 hover:border-sky-500 dark:hover:border-sky-500 px-6 py-7 cursor-pointer transition-colors text-center">
+                <svg class="w-8 h-8 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
+                </svg>
+                <span class="text-sm font-medium text-slate-700 dark:text-slate-200" data-i18n="dropzone_label">
+                  .conf-Datei hierher ziehen oder klicken zum Auswählen
+                </span>
+                <span class="text-xs text-slate-500 dark:text-slate-400" data-i18n="dropzone_hint">
+                  Unterstützt FRITZ!Box WireGuard-Exporte (wg_config.conf / wg0.conf)
+                </span>
+                <input id="wg-file-input" type="file" accept=".conf,.txt" class="sr-only" />
+              </label>
+            </div>
+
+            <div id="panel-upload-paste" class="hidden space-y-2.5">
+              <textarea id="wg-paste-input" rows="7" spellcheck="false" placeholder="[Interface]&#10;PrivateKey = ...&#10;Address = 192.168.178.201/24&#10;&#10;[Peer]&#10;PublicKey = ...&#10;AllowedIPs = 192.168.178.0/24, 0.0.0.0/0&#10;Endpoint = beispiel.myfritz.net:51820" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3.5 py-2.5 font-mono text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"></textarea>
+              <div class="flex justify-end">
+                <button id="btn-parse-paste" type="button" class="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white transition-colors" data-i18n="btn_parse_save">
+                  Konfiguration prüfen &amp; speichern
+                </button>
+              </div>
+            </div>
+
+            <div id="sanitization-panel" class="hidden rounded-lg bg-slate-50 dark:bg-[#0B111E] p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="sanitization_title">
+                  Automatische Bereinigung &amp; erkanntes Ziel-Subnetz
+                </span>
+                <div id="sanitization-badges" class="flex flex-wrap gap-1.5"></div>
+              </div>
+
+              <p id="sanitization-warning" class="hidden rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"></p>
+
+              <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+                <div class="flex-1">
+                  <label for="target-subnets-input" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="subnet_input_label">
+                    Ziel-Subnetz(e) (kommagetrennt, vor dem Start anpassbar)
+                  </label>
+                  <input id="target-subnets-input" type="text" placeholder="192.168.178.0/24" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
+                </div>
+                <button id="btn-apply-start-wg" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shrink-0 transition-colors" data-i18n="btn_apply_start_wg">
+                  Speichern &amp; WireGuard starten
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span id="step2-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">2</span>
+                <div>
+                  <h3 class="text-slate-900 dark:text-slate-100" data-i18n="step2_title">
+                    Tailscale verbinden &amp; Subnet-Route ankündigen
+                  </h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    <span data-i18n="step2_desc">Führt</span>
+                    <code class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">tailscale up --advertise-routes=<span id="step2-route-preview">...</span> --accept-dns=false</code>
+                    <span data-i18n="step2_desc_end">aus.</span>
+                  </p>
+                </div>
+              </div>
+              <button id="btn-step2-connect" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors" data-i18n="btn_ts_connect">
+                Tailscale verbinden
+              </button>
+            </div>
+
+            <div id="ts-auth-box" class="hidden rounded-lg bg-amber-500/10 p-4 space-y-2.5">
+              <div>
+                <p class="text-xs font-semibold text-amber-800 dark:text-amber-300" data-i18n="auth_required_title">
+                  Tailscale-Anmeldung im Browser erforderlich
+                </p>
+                <p class="text-xs text-amber-700/90 dark:text-amber-200/80 mt-0.5" data-i18n="auth_required_desc">
+                  Öffne den folgenden Link, um diesen Gateway-Knoten in deinem Tailnet zu autorisieren. Der Status aktualisiert sich danach automatisch.
+                </p>
+              </div>
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <a id="ts-auth-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors shrink-0">
+                  <span data-i18n="btn_open_login">Bei Tailscale anmelden</span>
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>
+                  </svg>
+                </a>
+                <p class="flex items-center gap-2 flex-1 min-w-0 rounded-lg bg-white/80 dark:bg-[#090D16]/80 px-3 py-1.5">
+                  <span id="ts-auth-url-text" class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate flex-1"></span>
+                  <button id="btn-copy-auth-url" type="button" class="text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline shrink-0" data-i18n="btn_copy">
+                    Kopieren
+                  </button>
                 </p>
               </div>
             </div>
-            <button id="btn-step2-connect" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors" data-i18n="btn_ts_connect">
-              Tailscale verbinden
-            </button>
           </div>
 
-          <!-- Tailscale Auth URL Well -->
-          <div id="ts-auth-box" class="hidden rounded-lg bg-amber-500/10 p-4 space-y-2.5">
-            <div>
-              <p class="text-xs font-semibold text-amber-800 dark:text-amber-300" data-i18n="auth_required_title">
-                Tailscale-Anmeldung im Browser erforderlich
-              </p>
-              <p class="text-xs text-amber-700/90 dark:text-amber-200/80 mt-0.5" data-i18n="auth_required_desc">
-                Öffne den folgenden Link, um diesen Gateway-Knoten in deinem Tailnet zu autorisieren. Der Status aktualisiert sich danach automatisch.
-              </p>
-            </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <a id="ts-auth-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors shrink-0">
-                <span data-i18n="btn_open_login">Bei Tailscale anmelden</span>
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <!-- Step 3 -->
+          <div class="p-5 space-y-3">
+            <div id="step3-banner" class="rounded-lg bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-start gap-3">
+                <span id="step3-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-amber-500 text-slate-950 shrink-0 mt-0.5">3</span>
+                <div class="space-y-1">
+                  <h3 id="step3-title" class="text-amber-900 dark:text-amber-200" data-i18n="step3_title_pending">
+                    Route einmalig in der Tailscale Admin-Konsole freigeben
+                  </h3>
+                  <p id="step3-desc" class="text-xs text-amber-800/90 dark:text-amber-200/80 max-w-2xl" data-i18n="step3_desc_pending">
+                    Nach der Anmeldung muss das angekündigte Subnetz einmalig unter Machines → Edit route settings aktiviert werden, damit Tailnet-Clients darauf zugreifen können.
+                  </p>
+                </div>
+              </div>
+              <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0 transition-colors">
+                <span data-i18n="btn_open_admin">Tailscale Admin öffnen</span>
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>
                 </svg>
               </a>
-              <p class="flex items-center gap-2 flex-1 min-w-0 rounded-lg bg-white/80 dark:bg-[#090D16]/80 px-3 py-1.5">
-                <span id="ts-auth-url-text" class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate flex-1"></span>
-                <button id="btn-copy-auth-url" type="button" class="text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline shrink-0" data-i18n="btn_copy">
-                  Kopieren
-                </button>
-              </p>
             </div>
+
+            <p class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-2">
+              <svg class="w-4 h-4 text-slate-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/>
+              </svg>
+              <span data-i18n="duplicate_subnet_hint">
+                Hinweis zu doppelten Subnetzen: Nutzt dein aktuelles Client-WLAN denselben Adressbereich wie die entfernte FRITZ!Box (z. B. 192.168.178.0/24), gewinnen lokale Routen. Verwende idealerweise unterschiedliche Subnetze (z. B. 192.168.179.0/24).
+              </span>
+            </p>
           </div>
         </div>
+      </section>
 
-        <!-- Step 3: Approve Route in Tailscale Admin Console -->
-        <div class="p-5 space-y-3">
-          <div id="step3-banner" class="rounded-lg bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-start gap-3">
-              <span id="step3-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold bg-amber-500 text-slate-950 shrink-0 mt-0.5">3</span>
-              <div class="space-y-1">
-                <h3 id="step3-title" class="text-amber-900 dark:text-amber-200" data-i18n="step3_title_pending">
-                  Route einmalig in der Tailscale Admin-Konsole freigeben
-                </h3>
-                <p id="step3-desc" class="text-xs text-amber-800/90 dark:text-amber-200/80 max-w-2xl" data-i18n="step3_desc_pending">
-                  Nach der Anmeldung muss das angekündigte Subnetz einmalig unter Machines → Edit route settings aktiviert werden, damit Tailnet-Clients darauf zugreifen können.
+      <!-- System, Updates, Diagnostics & Live Log Console -->
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Diagnostics, Updates & Reset Panel -->
+        <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 shadow-sm flex flex-col justify-between gap-5">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-slate-900 dark:text-slate-100" data-i18n="diag_title">System &amp; Updates</h2>
+              <button id="btn-reresolve-dns" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors" data-i18n="btn_dns_check">
+                DynDNS prüfen
+              </button>
+            </div>
+            <dl class="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
+              <div class="py-2 flex items-center justify-between">
+                <dt class="text-slate-500 dark:text-slate-400">/dev/net/tun</dt>
+                <dd id="diag-tun" class="font-mono font-semibold">Prüfe</dd>
+              </div>
+              <div class="py-2 flex items-center justify-between">
+                <dt class="text-slate-500 dark:text-slate-400">ip_forward</dt>
+                <dd id="diag-ipf" class="font-mono font-semibold">Prüfe</dd>
+              </div>
+              <div class="py-2 flex items-center justify-between">
+                <dt class="text-slate-500 dark:text-slate-400">NAT Masquerade</dt>
+                <dd id="diag-nat" class="font-mono font-semibold">Idle</dd>
+              </div>
+              <div class="py-2 flex items-center justify-between">
+                <dt class="text-slate-500 dark:text-slate-400">TCP MSS Clamp</dt>
+                <dd id="diag-mss" class="font-mono font-semibold">Idle</dd>
+              </div>
+            </dl>
+
+            <!-- Updates Section -->
+            <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-slate-800 dark:text-slate-100" data-i18n="updates_title">Versionen &amp; Updates</span>
+                <button id="btn-check-updates" type="button" class="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline" data-i18n="btn_check_updates">
+                  Jetzt prüfen
+                </button>
+              </div>
+              <div class="space-y-1.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-slate-500 dark:text-slate-400">Tailscale</span>
+                  <div class="flex items-center gap-2">
+                    <span id="upd-ts-ver" class="font-mono text-slate-800 dark:text-slate-200">…</span>
+                    <button id="btn-update-tailscale" type="button" class="hidden px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-[11px] transition-colors" data-i18n="btn_update_now">
+                      Update
+                    </button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-slate-500 dark:text-slate-400">TS-WG-Bridge</span>
+                  <div class="flex items-center gap-2">
+                    <span id="upd-br-ver" class="font-mono text-slate-800 dark:text-slate-200">v1.2.0</span>
+                    <button id="btn-update-bridge" type="button" class="hidden px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold text-[11px] transition-colors" data-i18n="btn_update_now">
+                      Update
+                    </button>
+                  </div>
+                </div>
+                <p id="upd-docker-hint" class="hidden text-[11px] text-slate-500 dark:text-slate-400" data-i18n="upd_docker_hint">
+                  Docker-Container über Host-Image aktualisieren (docker compose build --pull).
                 </p>
+                <p id="upd-job-status" class="hidden text-[11px] font-mono text-sky-600 dark:text-sky-400"></p>
               </div>
             </div>
-            <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0 transition-colors">
-              <span data-i18n="btn_open_admin">Tailscale Admin öffnen</span>
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/>
-              </svg>
-            </a>
           </div>
 
-          <p class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-2">
-            <svg class="w-4 h-4 text-slate-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/>
-            </svg>
-            <span data-i18n="duplicate_subnet_hint">
-              Hinweis zu doppelten Subnetzen: Nutzt dein aktuelles Client-WLAN denselben Adressbereich wie die entfernte FRITZ!Box (z. B. 192.168.178.0/24), gewinnen lokale Routen. Verwende idealerweise unterschiedliche Subnetze (z. B. 192.168.179.0/24).
-            </span>
-          </p>
-        </div>
-      </div>
-    </section>
+          <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+            <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="reset_desc">
+              Stoppt den WireGuard-Tunnel und löscht /config/wg0.conf dauerhaft.
+            </p>
+            <div id="reset-controls">
+              <button id="btn-reset-prompt" type="button" class="w-full px-3 py-2 rounded-lg text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 transition-colors" data-i18n="btn_delete_config">
+                Config löschen / Zurücksetzen
+              </button>
+            </div>
+            <div id="reset-confirm" class="hidden flex items-center gap-2">
+              <button id="btn-reset-confirm" type="button" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors" data-i18n="btn_confirm_delete">
+                Endgültig löschen
+              </button>
+              <button id="btn-reset-cancel" type="button" class="px-3 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" data-i18n="btn_cancel">
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </article>
 
-    <!-- Diagnostics & Controls + Live Log Console -->
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-      <!-- Diagnostics & Reset Panel -->
-      <article class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 shadow-sm flex flex-col justify-between gap-5">
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-slate-900 dark:text-slate-100" data-i18n="diag_title">System &amp; Diagnose</h2>
-            <button id="btn-reresolve-dns" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors" data-i18n="btn_dns_check">
-              DynDNS prüfen
-            </button>
-          </div>
-          <dl class="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
-            <div class="py-2 flex items-center justify-between">
-              <dt class="text-slate-500 dark:text-slate-400">/dev/net/tun</dt>
-              <dd id="diag-tun" class="font-mono font-semibold">Prüfe</dd>
+        <!-- Live Log Console -->
+        <article class="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-slate-900 dark:text-slate-100" data-i18n="logs_title">Live-Protokoll</h2>
+              <div class="flex items-center gap-1 ml-2" role="group" aria-label="Log-Filter">
+                <button data-log-filter="all" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium bg-slate-900 dark:bg-slate-700 text-white" data-i18n="filter_all">Alle</button>
+                <button data-log-filter="wg" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">WG</button>
+                <button data-log-filter="ts" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">TS</button>
+                <button data-log-filter="dns" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">DNS</button>
+                <button data-log-filter="ERROR" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" data-i18n="filter_errors">Fehler</button>
+              </div>
             </div>
-            <div class="py-2 flex items-center justify-between">
-              <dt class="text-slate-500 dark:text-slate-400">ip_forward</dt>
-              <dd id="diag-ipf" class="font-mono font-semibold">Prüfe</dd>
-            </div>
-            <div class="py-2 flex items-center justify-between">
-              <dt class="text-slate-500 dark:text-slate-400">NAT Masquerade</dt>
-              <dd id="diag-nat" class="font-mono font-semibold">Idle</dd>
-            </div>
-            <div class="py-2 flex items-center justify-between">
-              <dt class="text-slate-500 dark:text-slate-400">TCP MSS Clamp</dt>
-              <dd id="diag-mss" class="font-mono font-semibold">Idle</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
-          <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="reset_desc">
-            Stoppt den WireGuard-Tunnel und löscht /config/wg0.conf dauerhaft.
-          </p>
-          <div id="reset-controls">
-            <button id="btn-reset-prompt" type="button" class="w-full px-3 py-2 rounded-lg text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 transition-colors" data-i18n="btn_delete_config">
-              Config löschen / Zurücksetzen
-            </button>
-          </div>
-          <div id="reset-confirm" class="hidden flex items-center gap-2">
-            <button id="btn-reset-confirm" type="button" class="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors" data-i18n="btn_confirm_delete">
-              Endgültig löschen
-            </button>
-            <button id="btn-reset-cancel" type="button" class="px-3 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" data-i18n="btn_cancel">
-              Abbrechen
-            </button>
-          </div>
-        </div>
-      </article>
-
-      <!-- Live Log Console -->
-      <article class="lg:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <h2 class="text-slate-900 dark:text-slate-100" data-i18n="logs_title">Live-Protokoll</h2>
-            <div class="flex items-center gap-1 ml-2" role="group" aria-label="Log-Filter">
-              <button data-log-filter="all" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium bg-slate-900 dark:bg-slate-700 text-white" data-i18n="filter_all">Alle</button>
-              <button data-log-filter="wg" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">WG</button>
-              <button data-log-filter="ts" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">TS</button>
-              <button data-log-filter="dns" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">DNS</button>
-              <button data-log-filter="ERROR" type="button" class="log-filter-btn px-2 py-0.5 rounded text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" data-i18n="filter_errors">Fehler</button>
+            <div class="flex items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+                <input id="chk-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 text-sky-600" />
+                <span>Auto-Scroll</span>
+              </label>
+              <button id="btn-clear-logs" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200" data-i18n="btn_clear_logs">
+                Leeren
+              </button>
             </div>
           </div>
-          <div class="flex items-center gap-3">
-            <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
-              <input id="chk-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 text-sky-600" />
-              <span>Auto-Scroll</span>
-            </label>
-            <button id="btn-clear-logs" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200" data-i18n="btn_clear_logs">
-              Leeren
-            </button>
+          <div id="log-console" class="p-4 bg-slate-50 dark:bg-[#0B111E] font-mono text-xs flex-1 min-h-[16rem] max-h-[26rem] overflow-y-auto space-y-1.5 leading-relaxed">
+            <p class="text-slate-400">Warte auf Ereignisse...</p>
           </div>
-        </div>
-        <div id="log-console" class="p-4 bg-slate-50 dark:bg-[#0B111E] font-mono text-xs h-56 overflow-y-auto space-y-1.5 leading-relaxed">
-          <p class="text-slate-400">Warte auf Ereignisse...</p>
-        </div>
-      </article>
-    </section>
-  </main>
+        </article>
+      </section>
+    </main>
+  </div>
 
   <!-- Config Preview Dialog -->
   <dialog id="config-modal" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 p-0 max-w-2xl w-[calc(100%-2rem)] shadow-2xl">
@@ -643,6 +809,86 @@
     </div>
   </dialog>
 
+  <!-- Security & Optional 2FA Settings Dialog -->
+  <dialog id="security-modal" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 p-0 max-w-lg w-[calc(100%-2rem)] shadow-2xl">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+      <div>
+        <h3 class="text-slate-900 dark:text-slate-100" data-i18n="sec_modal_title">Sicherheit &amp; 2-Faktor-Schutz</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="sec_modal_sub">Passwort ändern &amp; optionale Authenticator-App (TOTP)</p>
+      </div>
+      <button id="btn-close-sec-modal" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Dialog schließen">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="p-5 space-y-5 divide-y divide-slate-200 dark:divide-slate-800">
+      <!-- Change Password -->
+      <form id="form-change-pw" class="space-y-3">
+        <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400" data-i18n="sec_pw_section">Admin-Passwort ändern</h4>
+        <div class="grid grid-cols-1 gap-2.5">
+          <input id="chg-pw-current" type="password" required autocomplete="current-password" placeholder="Aktuelles Passwort" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+          <input id="chg-pw-new" type="password" required minlength="8" autocomplete="new-password" placeholder="Neues Passwort (mind. 8 Zeichen)" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+        </div>
+        <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors" data-i18n="btn_update_pw">
+          Passwort aktualisieren
+        </button>
+      </form>
+
+      <!-- Optional 2FA Section -->
+      <div class="pt-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400" data-i18n="sec_2fa_section">2-Faktor-Authentifizierung (TOTP)</h4>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" data-i18n="sec_2fa_desc">
+              Optionaler 6-stelliger Schutz per Apple Passwörter, Bitwarden oder Google Authenticator.
+            </p>
+          </div>
+          <span id="sec-2fa-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+            Inaktiv
+          </span>
+        </div>
+
+        <!-- When 2FA Disabled -->
+        <div id="sec-2fa-off" class="space-y-3">
+          <button id="btn-2fa-start" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition-colors" data-i18n="btn_2fa_setup">
+            2FA einrichten
+          </button>
+
+          <div id="sec-2fa-qr-wrap" class="hidden space-y-3 rounded-lg bg-slate-50 dark:bg-[#0B111E] p-4">
+            <div class="flex flex-col sm:flex-row items-center gap-4">
+              <div id="sec-2fa-qr" class="p-2 bg-white rounded-lg shrink-0"></div>
+              <div class="space-y-2 min-w-0 flex-1 text-xs">
+                <p class="text-slate-600 dark:text-slate-300" data-i18n="sec_2fa_scan">
+                  QR-Code mit der Authenticator-App scannen oder Secret manuell eingeben:
+                </p>
+                <p id="sec-2fa-secret" class="font-mono text-[11px] bg-white dark:bg-[#111827] px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-800 break-all select-all"></p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="sec-2fa-verify-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" class="w-36 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
+              <button id="btn-2fa-confirm" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors" data-i18n="btn_2fa_enable">
+                Code bestätigen &amp; aktivieren
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- When 2FA Enabled -->
+        <form id="form-2fa-disable" class="hidden space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="dis-2fa-pw" type="password" required placeholder="Passwort" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+            <input id="dis-2fa-code" type="text" inputmode="numeric" maxlength="6" required placeholder="6-stelliger Code" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
+          </div>
+          <button type="submit" class="px-3.5 py-2 rounded-lg text-xs font-medium border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 transition-colors" data-i18n="btn_2fa_disable">
+            2FA deaktivieren
+          </button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
   <script>
     (function () {
       const I18N = {
@@ -654,8 +900,10 @@
           wg_endpoint: 'Endpoint',
           wg_handshake: 'Letzter Handshake',
           wg_transfer: 'Datentransfer',
+          live_throughput: 'Live-Durchsatz (2 Min.)',
           ts_ip: 'Tailscale-IP',
           ts_node: 'Gerätename / Konto',
+          ts_version: 'Tailscale-Version',
           ts_routes: 'Angekündigte Routen',
           btn_start: 'Starten',
           btn_stop: 'Trennen',
@@ -687,8 +935,12 @@
           step3_desc_approved: 'Alle angekündigten Subnetze sind aktiv. Tailnet-Clients können das entfernte Netzwerk direkt erreichen.',
           btn_open_admin: 'Tailscale Admin öffnen',
           duplicate_subnet_hint: 'Hinweis zu doppelten Subnetzen: Nutzt dein aktuelles Client-WLAN denselben Adressbereich wie die entfernte FRITZ!Box (z. B. 192.168.178.0/24), gewinnen lokale Routen. Verwende idealerweise unterschiedliche Subnetze (z. B. 192.168.179.0/24).',
-          diag_title: 'System & Diagnose',
+          diag_title: 'System & Updates',
           btn_dns_check: 'DynDNS prüfen',
+          updates_title: 'Versionen & Updates',
+          btn_check_updates: 'Jetzt prüfen',
+          btn_update_now: 'Update',
+          upd_docker_hint: 'Docker-Container über Host-Image aktualisieren (docker compose build --pull).',
           reset_desc: 'Stoppt den WireGuard-Tunnel und löscht /config/wg0.conf dauerhaft.',
           btn_delete_config: 'Config löschen / Zurücksetzen',
           btn_confirm_delete: 'Endgültig löschen',
@@ -699,6 +951,24 @@
           btn_clear_logs: 'Leeren',
           modal_config_title: 'Bereinigte WireGuard-Konfiguration',
           modal_config_sub: '/config/wg0.conf (Keys maskiert)',
+          sec_modal_title: 'Sicherheit & 2-Faktor-Schutz',
+          sec_modal_sub: 'Passwort ändern & optionale Authenticator-App (TOTP)',
+          sec_pw_section: 'Admin-Passwort ändern',
+          btn_update_pw: 'Passwort aktualisieren',
+          sec_2fa_section: '2-Faktor-Authentifizierung (TOTP)',
+          sec_2fa_desc: 'Optionaler 6-stelliger Schutz per Apple Passwörter, Bitwarden oder Google Authenticator.',
+          btn_2fa_setup: '2FA einrichten',
+          sec_2fa_scan: 'QR-Code mit der Authenticator-App scannen oder Secret manuell eingeben:',
+          btn_2fa_enable: 'Code bestätigen & aktivieren',
+          btn_2fa_disable: '2FA deaktivieren',
+          auth_setup_desc: 'Lege ein Admin-Passwort fest, um die Weboberfläche und gespeicherte WireGuard-Schlüssel zu schützen.',
+          label_new_pw: 'Neues Passwort (mind. 8 Zeichen)',
+          label_confirm_pw: 'Passwort bestätigen',
+          btn_save_start: 'Passwort speichern & starten',
+          label_password: 'Admin-Passwort',
+          label_totp: '2FA-Einmalcode (6 Ziffern aus Authenticator-App)',
+          btn_login: 'Anmelden',
+          login_recovery_hint: 'Zugangsdaten vergessen? Auf dem Server /config/auth.json löschen und den Dienst neu starten.',
           aria_refresh: 'Status aktualisieren',
           aria_theme: 'Theme umschalten',
           state_active: 'Bridge aktiv',
@@ -722,7 +992,10 @@
           unset_val: 'Nicht gesetzt',
           unassigned_val: 'Nicht zugewiesen',
           not_logged_in: 'Nicht angemeldet',
+          unknown_val: 'Unbekannt',
           copied: 'In Zwischenablage kopiert',
+          totp_active: 'Aktiv',
+          totp_inactive: 'Inaktiv',
         },
         en: {
           subtitle: 'Tailscale & FRITZ!Box WireGuard Subnet Gateway',
@@ -732,8 +1005,10 @@
           wg_endpoint: 'Endpoint',
           wg_handshake: 'Latest Handshake',
           wg_transfer: 'Data Transfer',
+          live_throughput: 'Live Throughput (2 min)',
           ts_ip: 'Tailscale IP',
           ts_node: 'Machine / Account',
+          ts_version: 'Tailscale Version',
           ts_routes: 'Advertised Routes',
           btn_start: 'Start',
           btn_stop: 'Disconnect',
@@ -754,7 +1029,7 @@
           btn_apply_start_wg: 'Save & Start WireGuard',
           step2_title: 'Connect Tailscale & Advertise Subnet Route',
           step2_desc: 'Runs',
-          step2_desc_end: '',
+          step2_desc_end: '.',
           auth_required_title: 'Tailscale Browser Login Required',
           auth_required_desc: 'Open the link below to authorize this gateway node in your tailnet. Status updates automatically once approved.',
           btn_open_login: 'Sign in to Tailscale',
@@ -765,8 +1040,12 @@
           step3_desc_approved: 'All advertised subnets are active. Tailnet clients can reach the remote network directly.',
           btn_open_admin: 'Open Tailscale Admin',
           duplicate_subnet_hint: 'Duplicate subnet note: If your local client Wi-Fi uses the same CIDR as the remote FRITZ!Box (e.g. 192.168.178.0/24), local routes take precedence. Use distinct subnets (e.g. 192.168.179.0/24).',
-          diag_title: 'System & Diagnostics',
+          diag_title: 'System & Updates',
           btn_dns_check: 'Check DynDNS',
+          updates_title: 'Versions & Updates',
+          btn_check_updates: 'Check now',
+          btn_update_now: 'Update',
+          upd_docker_hint: 'Update Docker containers via host image (docker compose build --pull).',
           reset_desc: 'Stops the WireGuard tunnel and permanently deletes /config/wg0.conf.',
           btn_delete_config: 'Delete / Reset Config',
           btn_confirm_delete: 'Confirm Delete',
@@ -777,6 +1056,24 @@
           btn_clear_logs: 'Clear',
           modal_config_title: 'Sanitized WireGuard Configuration',
           modal_config_sub: '/config/wg0.conf (Keys redacted)',
+          sec_modal_title: 'Security & 2-Factor Protection',
+          sec_modal_sub: 'Change password & optional Authenticator App (TOTP)',
+          sec_pw_section: 'Change Admin Password',
+          btn_update_pw: 'Update Password',
+          sec_2fa_section: '2-Factor Authentication (TOTP)',
+          sec_2fa_desc: 'Optional 6-digit protection with Apple Passwords, Bitwarden, or Google Authenticator.',
+          btn_2fa_setup: 'Set up 2FA',
+          sec_2fa_scan: 'Scan QR code with your authenticator app or enter secret manually:',
+          btn_2fa_enable: 'Verify Code & Enable',
+          btn_2fa_disable: 'Disable 2FA',
+          auth_setup_desc: 'Set an admin password to protect the web UI and stored WireGuard keys.',
+          label_new_pw: 'New Password (min. 8 characters)',
+          label_confirm_pw: 'Confirm Password',
+          btn_save_start: 'Save Password & Start',
+          label_password: 'Admin Password',
+          label_totp: '2FA Code (6 digits from authenticator app)',
+          btn_login: 'Sign in',
+          login_recovery_hint: 'Forgot credentials? Delete /config/auth.json on the host and restart the service.',
           aria_refresh: 'Refresh status',
           aria_theme: 'Toggle theme',
           state_active: 'Bridge Active',
@@ -800,7 +1097,10 @@
           unset_val: 'Not set',
           unassigned_val: 'Unassigned',
           not_logged_in: 'Not signed in',
+          unknown_val: 'Unknown',
           copied: 'Copied to clipboard',
+          totp_active: 'Active',
+          totp_inactive: 'Inactive',
         }
       };
 
@@ -810,22 +1110,21 @@
       let wizardManualToggle = null;
       let wizardOpen = true;
       let subnetDirty = false;
+      let pollTimer = null;
+      let authState = { enabled: true, configured: false, authenticated: false, totp_enabled: false };
 
       const $ = (id) => document.getElementById(id);
 
       function t(key) {
-        if (I18N[lang] && Object.prototype.hasOwnProperty.call(I18N[lang], key)) {
-          return I18N[lang][key];
-        }
-        if (Object.prototype.hasOwnProperty.call(I18N.de, key)) {
-          return I18N.de[key];
-        }
+        if (I18N[lang] && Object.prototype.hasOwnProperty.call(I18N[lang], key)) return I18N[lang][key];
+        if (Object.prototype.hasOwnProperty.call(I18N.de, key)) return I18N.de[key];
         return key;
       }
 
       function applyTranslations() {
         document.documentElement.lang = lang;
         $('btn-lang').textContent = lang.toUpperCase();
+        $('btn-auth-lang').textContent = lang.toUpperCase();
         $('btn-refresh').setAttribute('aria-label', t('aria_refresh'));
         $('btn-refresh').setAttribute('title', t('aria_refresh'));
         $('btn-theme').setAttribute('aria-label', t('aria_theme'));
@@ -834,6 +1133,7 @@
           if (k) el.textContent = t(k);
         });
         if (latestStatus) renderStatus(latestStatus);
+        updateSecurityModalState();
       }
 
       function toast(msg, kind = 'info') {
@@ -854,6 +1154,11 @@
 
       async function api(url, opts = {}) {
         const res = await fetch(url, opts);
+        if (res.status === 401 && !url.startsWith('/api/auth/')) {
+          stopPolling();
+          await checkAuthAndBoot();
+          throw new Error(lang === 'de' ? 'Sitzung abgelaufen.' : 'Session expired.');
+        }
         const text = await res.text();
         let data = {};
         try {
@@ -877,6 +1182,53 @@
         if (m < 60) return `${prefix}${m}m ${s}s${suffix}`;
         const h = Math.floor(m / 60);
         return `${prefix}${h}h ${m % 60}m${suffix}`;
+      }
+
+      function formatRate(bps) {
+        const v = Math.max(0, Number(bps || 0));
+        if (v < 1024) return `${Math.round(v)} B/s`;
+        if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB/s`;
+        return `${(v / (1024 * 1024)).toFixed(2)} MB/s`;
+      }
+
+      function renderTrafficChart(prefix, history, rxKey, txKey) {
+        const lineRx = $(`${prefix}-line-rx`);
+        const areaRx = $(`${prefix}-area-rx`);
+        const lineTx = $(`${prefix}-line-tx`);
+        const peakEl = $(`${prefix}-rate-peak`);
+        if (!history || !history.length) {
+          lineRx.setAttribute('d', '');
+          areaRx.setAttribute('d', '');
+          lineTx.setAttribute('d', '');
+          peakEl.textContent = 'Peak: 0 B/s';
+          return;
+        }
+        let maxVal = 1024;
+        history.forEach((p) => {
+          maxVal = Math.max(maxVal, Number(p[rxKey] || 0), Number(p[txKey] || 0));
+        });
+        peakEl.textContent = `Peak: ${formatRate(maxVal)}`;
+
+        const W = 280;
+        const H = 44;
+        const padTop = 4;
+        const padBot = 3;
+        const usableH = H - padTop - padBot;
+        const count = history.length;
+
+        const buildPath = (key) => {
+          return history.map((pt, idx) => {
+            const x = count === 1 ? W : (idx / (count - 1)) * W;
+            const y = padTop + usableH - (Math.min(maxVal, Number(pt[key] || 0)) / maxVal) * usableH;
+            return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+          }).join(' ');
+        };
+
+        const rxD = buildPath(rxKey);
+        const txD = buildPath(txKey);
+        lineRx.setAttribute('d', rxD);
+        lineTx.setAttribute('d', txD);
+        areaRx.setAttribute('d', rxD ? `${rxD} L${W},${H} L0,${H} Z` : '');
       }
 
       function setBadge(el, tone, text) {
@@ -936,10 +1288,7 @@
           );
         }
         if (san && san.removed_dns && san.removed_dns.length) {
-          addChip(
-            'DNS ' + (lang === 'de' ? 'entfernt' : 'stripped'),
-            'bg-sky-500/10 text-sky-700 dark:text-sky-300'
-          );
+          addChip('DNS ' + (lang === 'de' ? 'entfernt' : 'stripped'), 'bg-sky-500/10 text-sky-700 dark:text-sky-300');
         }
         if (san && san.injected_nat_rules) {
           addChip('NAT MASQUERADE', 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300');
@@ -962,7 +1311,12 @@
         const wg = data.wireguard || {};
         const ts = data.tailscale || {};
         const diag = data.diagnostics || {};
+        const traffic = data.traffic || {};
+        const updates = data.updates || {};
+        const updSummary = updates.summary || null;
+        const job = updates.job || {};
 
+        $('bridge-version-badge').textContent = `v${data.bridge_version || '1.2.0'}`;
         $('runtime-badge').textContent = diag.runtime || 'Linux';
         $('runtime-badge-mobile').textContent = diag.runtime || 'Linux';
 
@@ -1013,18 +1367,13 @@
         setLineState($('topo-line-ts'), ts.connected ? 'active' : ts.needs_login ? 'waiting' : 'off');
         setLineState($('topo-line-wg'), wg.connected ? 'active' : wg.interface_up ? 'waiting' : 'off');
 
+        // WireGuard card
         $('wg-iface-subtitle').textContent = wg.listen_port ? `${wg.interface} · UDP :${wg.listen_port}` : (wg.interface || 'wg0');
-        if (!wg.has_config) {
-          setBadge($('wg-status-badge'), 'slate', t('wg_unconfigured'));
-        } else if (wg.connected) {
-          setBadge($('wg-status-badge'), 'emerald', t('wg_connected'));
-        } else if (wg.interface_up && wg.handshake_state === 'stale') {
-          setBadge($('wg-status-badge'), 'amber', t('wg_stale'));
-        } else if (wg.interface_up) {
-          setBadge($('wg-status-badge'), 'sky', t('wg_waiting'));
-        } else {
-          setBadge($('wg-status-badge'), 'rose', t('wg_down'));
-        }
+        if (!wg.has_config) setBadge($('wg-status-badge'), 'slate', t('wg_unconfigured'));
+        else if (wg.connected) setBadge($('wg-status-badge'), 'emerald', t('wg_connected'));
+        else if (wg.interface_up && wg.handshake_state === 'stale') setBadge($('wg-status-badge'), 'amber', t('wg_stale'));
+        else if (wg.interface_up) setBadge($('wg-status-badge'), 'sky', t('wg_waiting'));
+        else setBadge($('wg-status-badge'), 'rose', t('wg_down'));
 
         const subnetsEl = $('wg-subnets-list');
         subnetsEl.innerHTML = '';
@@ -1040,35 +1389,41 @@
         }
 
         $('wg-endpoint').textContent = wg.configured_endpoint || wg.resolved_endpoint || t('unset_val');
-        if (wg.resolved_endpoint && wg.configured_endpoint && wg.resolved_endpoint !== wg.configured_endpoint) {
-          $('wg-resolved-ip').textContent = `→ ${wg.resolved_endpoint}`;
-        } else {
-          $('wg-resolved-ip').textContent = '';
-        }
+        $('wg-resolved-ip').textContent = (wg.resolved_endpoint && wg.configured_endpoint && wg.resolved_endpoint !== wg.configured_endpoint)
+          ? `→ ${wg.resolved_endpoint}` : '';
         $('wg-handshake').textContent = wg.interface_up ? formatDuration(wg.latest_handshake_ago_seconds) : t('no_handshake');
         $('wg-rx').textContent = wg.rx_human || '0 B';
         $('wg-tx').textContent = wg.tx_human || '0 B';
+
+        $('wg-rate-rx').textContent = (traffic.wg && traffic.wg.rx_rate_human) || '0 B/s';
+        $('wg-rate-tx').textContent = (traffic.wg && traffic.wg.tx_rate_human) || '0 B/s';
+        renderTrafficChart('wg', traffic.history || [], 'wg_rx_bps', 'wg_tx_bps');
 
         $('btn-wg-up').disabled = !wg.has_config || wg.interface_up;
         $('btn-wg-down').disabled = !wg.interface_up;
         $('btn-wg-restart').disabled = !wg.has_config;
         $('btn-view-wg-conf').disabled = !wg.has_config;
 
+        // Tailscale card
         $('ts-tailnet-subtitle').textContent = ts.tailnet_name || (ts.available ? 'Tailscale Daemon' : t('ts_unavailable'));
-        if (!ts.available) {
-          setBadge($('ts-status-badge'), 'rose', t('ts_unavailable'));
-        } else if (ts.connected) {
-          setBadge($('ts-status-badge'), 'emerald', t('ts_connected'));
-        } else if (ts.needs_login) {
-          setBadge($('ts-status-badge'), 'amber', t('ts_needs_login'));
-        } else {
-          setBadge($('ts-status-badge'), 'slate', t('ts_stopped'));
-        }
+        if (!ts.available) setBadge($('ts-status-badge'), 'rose', t('ts_unavailable'));
+        else if (ts.connected) setBadge($('ts-status-badge'), 'emerald', t('ts_connected'));
+        else if (ts.needs_login) setBadge($('ts-status-badge'), 'amber', t('ts_needs_login'));
+        else setBadge($('ts-status-badge'), 'slate', t('ts_stopped'));
 
         $('ts-ipv4').textContent = ts.ipv4 || t('unassigned_val');
         $('btn-copy-ts-ip').classList.toggle('hidden', !ts.ipv4);
         const nodeParts = [ts.dns_name || ts.hostname, ts.user_login].filter(Boolean);
         $('ts-node-info').textContent = nodeParts.length ? nodeParts.join(' · ') : t('not_logged_in');
+        $('ts-version-text').textContent = ts.version ? `v${ts.version}` : t('unknown_val');
+
+        const tsUpdPill = $('ts-update-pill');
+        if (updSummary && updSummary.tailscale_update_available && updSummary.tailscale_latest) {
+          tsUpdPill.textContent = `→ v${updSummary.tailscale_latest}`;
+          tsUpdPill.classList.remove('hidden');
+        } else {
+          tsUpdPill.classList.add('hidden');
+        }
 
         const routesEl = $('ts-routes-list');
         routesEl.innerHTML = '';
@@ -1085,13 +1440,17 @@
           routesEl.textContent = t('none_val');
         }
 
+        $('ts-rate-rx').textContent = (traffic.ts && traffic.ts.rx_rate_human) || '0 B/s';
+        $('ts-rate-tx').textContent = (traffic.ts && traffic.ts.tx_rate_human) || '0 B/s';
+        renderTrafficChart('ts', traffic.history || [], 'ts_rx_bps', 'ts_tx_bps');
+
         $('btn-ts-connect-card').disabled = !ts.available || !wg.has_config;
         $('btn-ts-down').disabled = !ts.connected;
         $('btn-ts-logout').disabled = !ts.available || ts.backend_state === 'NoState';
 
-        if (wg.has_config) {
-          renderSanitizationSummary(wg.target_subnets, wg.sanitization);
-        } else {
+        // Wizard
+        if (wg.has_config) renderSanitizationSummary(wg.target_subnets, wg.sanitization);
+        else {
           $('sanitization-panel').classList.add('hidden');
           $('step2-route-preview').textContent = '...';
         }
@@ -1108,15 +1467,10 @@
         const s1Done = wg.has_config && wg.interface_up;
         const s2Done = ts.connected;
         const s3Done = ts.connected && ts.all_routes_approved;
-        const doneCount = [s1Done, s2Done, s3Done].filter(Boolean).length;
-        $('wizard-progress-pill').textContent = `${doneCount} / 3`;
+        $('wizard-progress-pill').textContent = `${[s1Done, s2Done, s3Done].filter(Boolean).length} / 3`;
 
-        $('step1-badge').className = `w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-          s1Done ? 'bg-emerald-600 text-white' : 'bg-sky-600 text-white'
-        }`;
-        $('step2-badge').className = `w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-          s2Done ? 'bg-emerald-600 text-white' : s1Done ? 'bg-sky-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-        }`;
+        $('step1-badge').className = `w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${s1Done ? 'bg-emerald-600 text-white' : 'bg-sky-600 text-white'}`;
+        $('step2-badge').className = `w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${s2Done ? 'bg-emerald-600 text-white' : s1Done ? 'bg-sky-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`;
 
         const banner = $('step3-banner');
         const s3Badge = $('step3-badge');
@@ -1138,6 +1492,7 @@
           s3Desc.textContent = t('step3_desc_pending');
         }
 
+        // Diagnostics & Updates
         const setDiag = (el, ok, inactiveLabel) => {
           if (ok) {
             el.textContent = 'OK';
@@ -1151,6 +1506,28 @@
         setDiag($('diag-ipf'), diag.ip_forward, '0');
         setDiag($('diag-nat'), diag.nat_masquerade, wg.interface_up ? 'MISSING' : 'IDLE');
         setDiag($('diag-mss'), diag.tcp_mss_clamping, wg.interface_up ? 'OFF' : 'IDLE');
+
+        $('upd-ts-ver').textContent = ts.version
+          ? (updSummary && updSummary.tailscale_update_available ? `v${ts.version} → v${updSummary.tailscale_latest}` : `v${ts.version}`)
+          : t('unknown_val');
+        $('upd-br-ver').textContent = updSummary && updSummary.bridge_update_available
+          ? `v${data.bridge_version} → v${updSummary.bridge_latest}`
+          : `v${data.bridge_version || '1.2.0'}`;
+
+        const canSelf = Boolean(updates.can_self_update);
+        $('upd-docker-hint').classList.toggle('hidden', canSelf);
+        $('btn-update-tailscale').classList.toggle('hidden', !(canSelf && updSummary && updSummary.tailscale_update_available));
+        $('btn-update-bridge').classList.toggle('hidden', !(canSelf && updSummary && updSummary.bridge_update_available));
+        $('btn-update-tailscale').disabled = Boolean(job.running);
+        $('btn-update-bridge').disabled = Boolean(job.running);
+
+        const jobEl = $('upd-job-status');
+        if (job && job.status && job.status !== 'idle' && job.last_message) {
+          jobEl.textContent = job.last_message;
+          jobEl.classList.remove('hidden');
+        } else {
+          jobEl.classList.add('hidden');
+        }
       }
 
       function setWizardOpen(open) {
@@ -1163,40 +1540,47 @@
         const box = $('log-console');
         const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
         box.innerHTML = '';
-
         if (!entries || !entries.length) {
           box.innerHTML = '<p class="text-slate-400">Keine Einträge</p>';
           return;
         }
-
         entries.forEach((e) => {
           const row = document.createElement('div');
           row.className = 'flex items-start gap-2';
           const timeStr = (e.timestamp || '').slice(11, 19);
           const lvlCls = e.level === 'ERROR'
             ? 'text-rose-600 dark:text-rose-400'
-            : e.level === 'WARN'
-              ? 'text-amber-600 dark:text-amber-400'
-              : 'text-emerald-600 dark:text-emerald-400';
-
+            : e.level === 'WARN' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400';
           row.innerHTML = `<span class="text-slate-400 shrink-0">${timeStr}</span><span class="uppercase font-semibold w-10 shrink-0 ${lvlCls}">${e.level}</span><span class="text-sky-600 dark:text-sky-400 w-8 shrink-0">[${e.source}]</span><span class="text-slate-700 dark:text-slate-200 break-words flex-1"></span>`;
           row.querySelector('span:last-child').textContent = e.message;
           box.appendChild(row);
         });
-
         if ($('chk-autoscroll').checked && wasAtBottom) {
           box.scrollTop = box.scrollHeight;
         }
       }
 
+      function updateSecurityModalState() {
+        const badge = $('sec-2fa-badge');
+        if (authState.totp_enabled) {
+          badge.textContent = t('totp_active');
+          badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0';
+          $('sec-2fa-off').classList.add('hidden');
+          $('form-2fa-disable').classList.remove('hidden');
+        } else {
+          badge.textContent = t('totp_inactive');
+          badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0';
+          $('sec-2fa-off').classList.remove('hidden');
+          $('form-2fa-disable').classList.add('hidden');
+        }
+      }
+
       async function refreshAll() {
+        if (!authState.authenticated) return;
         try {
           const logParams = new URLSearchParams({ limit: '150' });
-          if (logFilter === 'ERROR') {
-            logParams.set('level', 'ERROR');
-          } else if (logFilter !== 'all') {
-            logParams.set('source', logFilter);
-          }
+          if (logFilter === 'ERROR') logParams.set('level', 'ERROR');
+          else if (logFilter !== 'all') logParams.set('source', logFilter);
           const [statusData, logsData] = await Promise.all([
             api('/api/status'),
             api(`/api/logs?${logParams.toString()}`),
@@ -1207,6 +1591,253 @@
           console.error(err);
         }
       }
+
+      function startPolling() {
+        stopPolling();
+        refreshAll();
+        pollTimer = setInterval(refreshAll, 3000);
+      }
+
+      function stopPolling() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      async function checkAuthAndBoot() {
+        try {
+          authState = await api('/api/auth/status');
+        } catch {
+          authState = { enabled: true, configured: false, authenticated: false, totp_enabled: false };
+        }
+        $('btn-portal-logout').classList.toggle('hidden', !authState.enabled || !authState.authenticated);
+        $('btn-security').classList.toggle('hidden', !authState.enabled);
+
+        if (authState.authenticated) {
+          $('auth-screen').classList.add('hidden');
+          $('app-shell').classList.remove('hidden');
+          updateSecurityModalState();
+          startPolling();
+        } else {
+          stopPolling();
+          $('app-shell').classList.add('hidden');
+          $('auth-screen').classList.remove('hidden');
+          if (!authState.configured) {
+            $('auth-subtitle').textContent = lang === 'de' ? 'Ersteinrichtung' : 'Initial Setup';
+            $('form-auth-setup').classList.remove('hidden');
+            $('form-auth-login').classList.add('hidden');
+          } else {
+            $('auth-subtitle').textContent = lang === 'de' ? 'Anmeldung erforderlich' : 'Sign in required';
+            $('form-auth-setup').classList.add('hidden');
+            $('form-auth-login').classList.remove('hidden');
+            $('login-totp-wrap').classList.toggle('hidden', !authState.totp_enabled);
+          }
+        }
+      }
+
+      // Auth & Security Events
+      $('form-auth-setup').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pw = $('setup-password').value;
+        const confirm = $('setup-password-confirm').value;
+        const errEl = $('setup-error');
+        errEl.classList.add('hidden');
+        if (pw !== confirm) {
+          errEl.textContent = lang === 'de' ? 'Passwörter stimmen nicht überein.' : 'Passwords do not match.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        try {
+          await api('/api/auth/setup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pw }),
+          });
+          $('setup-password').value = '';
+          $('setup-password-confirm').value = '';
+          await checkAuthAndBoot();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        }
+      });
+
+      $('form-auth-login').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = $('login-error');
+        errEl.classList.add('hidden');
+        try {
+          const res = await api('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              password: $('login-password').value,
+              totp_code: $('login-totp').value.trim() || null,
+            }),
+          });
+          if (res.requires_totp) {
+            $('login-totp-wrap').classList.remove('hidden');
+            $('login-totp').focus();
+            return;
+          }
+          $('login-password').value = '';
+          $('login-totp').value = '';
+          await checkAuthAndBoot();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        }
+      });
+
+      $('btn-portal-logout').addEventListener('click', async () => {
+        await api('/api/auth/logout', { method: 'POST' });
+        await checkAuthAndBoot();
+      });
+
+      $('btn-security').addEventListener('click', () => {
+        updateSecurityModalState();
+        $('sec-2fa-qr-wrap').classList.add('hidden');
+        $('security-modal').showModal();
+      });
+      $('btn-close-sec-modal').addEventListener('click', () => $('security-modal').close());
+      $('security-modal').addEventListener('click', (e) => {
+        if (e.target === $('security-modal')) $('security-modal').close();
+      });
+
+      $('form-change-pw').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/auth/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              current_password: $('chg-pw-current').value,
+              new_password: $('chg-pw-new').value,
+            }),
+          });
+          $('chg-pw-current').value = '';
+          $('chg-pw-new').value = '';
+          toast(lang === 'de' ? 'Admin-Passwort geändert.' : 'Admin password updated.', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-2fa-start').addEventListener('click', async () => {
+        try {
+          const res = await api('/api/auth/2fa/setup', { method: 'POST' });
+          $('sec-2fa-qr').innerHTML = res.qr_svg;
+          $('sec-2fa-secret').textContent = res.secret;
+          $('sec-2fa-qr-wrap').classList.remove('hidden');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-2fa-confirm').addEventListener('click', async () => {
+        try {
+          await api('/api/auth/2fa/enable', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: $('sec-2fa-verify-code').value.trim() }),
+          });
+          authState.totp_enabled = true;
+          $('sec-2fa-verify-code').value = '';
+          $('sec-2fa-qr-wrap').classList.add('hidden');
+          updateSecurityModalState();
+          toast(lang === 'de' ? '2FA erfolgreich aktiviert.' : '2FA enabled.', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('form-2fa-disable').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/auth/2fa/disable', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              password: $('dis-2fa-pw').value,
+              code: $('dis-2fa-code').value.trim(),
+            }),
+          });
+          authState.totp_enabled = false;
+          $('dis-2fa-pw').value = '';
+          $('dis-2fa-code').value = '';
+          updateSecurityModalState();
+          toast(lang === 'de' ? '2FA deaktiviert.' : '2FA disabled.', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      // Theme & Language toggles (both header and auth screen)
+      const toggleTheme = () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('tswg_theme', isDark ? 'dark' : 'light');
+      };
+      const toggleLang = () => {
+        lang = lang === 'de' ? 'en' : 'de';
+        localStorage.setItem('tswg_lang', lang);
+        applyTranslations();
+      };
+      $('btn-theme').addEventListener('click', toggleTheme);
+      $('btn-auth-theme').addEventListener('click', toggleTheme);
+      $('btn-lang').addEventListener('click', toggleLang);
+      $('btn-auth-lang').addEventListener('click', toggleLang);
+
+      // Updates Events
+      $('btn-check-updates').addEventListener('click', async () => {
+        try {
+          await api('/api/updates/check', { method: 'POST' });
+          await refreshAll();
+          toast(lang === 'de' ? 'Update-Prüfung abgeschlossen.' : 'Update check completed.', 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-update-tailscale').addEventListener('click', async () => {
+        try {
+          await api('/api/updates/tailscale', { method: 'POST' });
+          toast(lang === 'de' ? 'Tailscale-Update gestartet (siehe Live-Protokoll).' : 'Tailscale update started (see live logs).', 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      $('btn-update-bridge').addEventListener('click', async () => {
+        try {
+          await api('/api/updates/bridge', { method: 'POST' });
+          toast(lang === 'de' ? 'TS-WG-Bridge Update gestartet — UI startet gleich neu.' : 'TS-WG-Bridge update started — UI will restart shortly.', 'info');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+
+      // Bridge Controls
+      $('btn-refresh').addEventListener('click', refreshAll);
+      $('btn-toggle-wizard').addEventListener('click', () => {
+        wizardManualToggle = !wizardOpen;
+        setWizardOpen(wizardManualToggle);
+      });
+
+      $('tab-upload-file').addEventListener('click', () => {
+        $('panel-upload-file').classList.remove('hidden');
+        $('panel-upload-paste').classList.add('hidden');
+        $('tab-upload-file').className = 'px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm';
+        $('tab-upload-paste').className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400';
+      });
+      $('tab-upload-paste').addEventListener('click', () => {
+        $('panel-upload-paste').classList.remove('hidden');
+        $('panel-upload-file').classList.add('hidden');
+        $('tab-upload-paste').className = 'px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm';
+        $('tab-upload-file').className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400';
+      });
 
       async function handleFileUpload(file) {
         if (!file) return;
@@ -1222,58 +1853,6 @@
           toast(err.message, 'error');
         }
       }
-
-      async function handleConnectTailscale() {
-        const rawSubnets = $('target-subnets-input').value.trim();
-        const body = rawSubnets ? { routes: rawSubnets } : {};
-        try {
-          const res = await api('/api/tailscale/connect', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
-          if (res.auth_url) {
-            toast(lang === 'de' ? 'Bitte über den Tailscale-Login-Link anmelden.' : 'Please sign in via the Tailscale login link.', 'info');
-          } else {
-            toast(lang === 'de' ? 'Tailscale verbunden.' : 'Tailscale connected.', 'success');
-          }
-          await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      }
-
-      $('btn-theme').addEventListener('click', () => {
-        const isDark = document.documentElement.classList.toggle('dark');
-        localStorage.setItem('tswg_theme', isDark ? 'dark' : 'light');
-      });
-
-      $('btn-lang').addEventListener('click', () => {
-        lang = lang === 'de' ? 'en' : 'de';
-        localStorage.setItem('tswg_lang', lang);
-        applyTranslations();
-      });
-
-      $('btn-refresh').addEventListener('click', refreshAll);
-
-      $('btn-toggle-wizard').addEventListener('click', () => {
-        wizardManualToggle = !wizardOpen;
-        setWizardOpen(wizardManualToggle);
-      });
-
-      $('tab-upload-file').addEventListener('click', () => {
-        $('panel-upload-file').classList.remove('hidden');
-        $('panel-upload-paste').classList.add('hidden');
-        $('tab-upload-file').className = 'px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm';
-        $('tab-upload-paste').className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400';
-      });
-
-      $('tab-upload-paste').addEventListener('click', () => {
-        $('panel-upload-paste').classList.remove('hidden');
-        $('panel-upload-file').classList.add('hidden');
-        $('tab-upload-paste').className = 'px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-sm';
-        $('tab-upload-file').className = 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400';
-      });
 
       $('wg-file-input').addEventListener('change', (e) => {
         if (e.target.files && e.target.files[0]) {
@@ -1319,9 +1898,7 @@
         }
       });
 
-      $('target-subnets-input').addEventListener('input', () => {
-        subnetDirty = true;
-      });
+      $('target-subnets-input').addEventListener('input', () => { subnetDirty = true; });
 
       $('btn-apply-start-wg').addEventListener('click', async () => {
         const raw = $('target-subnets-input').value.trim();
@@ -1340,33 +1917,16 @@
       });
 
       $('btn-wg-up').addEventListener('click', async () => {
-        try {
-          await api('/api/wireguard/up', { method: 'POST' });
-          toast('WireGuard gestartet', 'success');
-          await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        try { await api('/api/wireguard/up', { method: 'POST' }); toast('WireGuard gestartet', 'success'); await refreshAll(); }
+        catch (err) { toast(err.message, 'error'); }
       });
-
       $('btn-wg-down').addEventListener('click', async () => {
-        try {
-          await api('/api/wireguard/down', { method: 'POST' });
-          toast('WireGuard getrennt', 'info');
-          await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        try { await api('/api/wireguard/down', { method: 'POST' }); toast('WireGuard getrennt', 'info'); await refreshAll(); }
+        catch (err) { toast(err.message, 'error'); }
       });
-
       $('btn-wg-restart').addEventListener('click', async () => {
-        try {
-          await api('/api/wireguard/restart', { method: 'POST' });
-          toast('WireGuard neu gestartet', 'success');
-          await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        try { await api('/api/wireguard/restart', { method: 'POST' }); toast('WireGuard neu gestartet', 'success'); await refreshAll(); }
+        catch (err) { toast(err.message, 'error'); }
       });
 
       $('btn-view-wg-conf').addEventListener('click', async () => {
@@ -1374,37 +1934,37 @@
           const res = await api('/api/wireguard/config');
           $('modal-config-content').textContent = res.redacted_config || '';
           $('config-modal').showModal();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        } catch (err) { toast(err.message, 'error'); }
       });
-
       $('btn-close-modal').addEventListener('click', () => $('config-modal').close());
       $('config-modal').addEventListener('click', (e) => {
         if (e.target === $('config-modal')) $('config-modal').close();
       });
 
+      async function handleConnectTailscale() {
+        const rawSubnets = $('target-subnets-input').value.trim();
+        try {
+          const res = await api('/api/tailscale/connect', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(rawSubnets ? { routes: rawSubnets } : {}),
+          });
+          toast(res.auth_url
+            ? (lang === 'de' ? 'Bitte über den Tailscale-Login-Link anmelden.' : 'Please sign in via the Tailscale login link.')
+            : (lang === 'de' ? 'Tailscale verbunden.' : 'Tailscale connected.'), res.auth_url ? 'info' : 'success');
+          await refreshAll();
+        } catch (err) { toast(err.message, 'error'); }
+      }
+
       $('btn-step2-connect').addEventListener('click', handleConnectTailscale);
       $('btn-ts-connect-card').addEventListener('click', handleConnectTailscale);
-
       $('btn-ts-down').addEventListener('click', async () => {
-        try {
-          await api('/api/tailscale/disconnect', { method: 'POST' });
-          toast('Tailscale getrennt', 'info');
-          await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        try { await api('/api/tailscale/disconnect', { method: 'POST' }); toast('Tailscale getrennt', 'info'); await refreshAll(); }
+        catch (err) { toast(err.message, 'error'); }
       });
-
       $('btn-ts-logout').addEventListener('click', async () => {
-        try {
-          await api('/api/tailscale/logout', { method: 'POST' });
-          toast('Tailscale abgemeldet', 'info');
-          await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        try { await api('/api/tailscale/logout', { method: 'POST' }); toast('Tailscale abgemeldet', 'info'); await refreshAll(); }
+        catch (err) { toast(err.message, 'error'); }
       });
 
       $('btn-copy-ts-ip').addEventListener('click', async () => {
@@ -1414,7 +1974,6 @@
           toast(t('copied'), 'success');
         }
       });
-
       $('btn-copy-auth-url').addEventListener('click', async () => {
         const url = $('ts-auth-url-text').textContent;
         if (url) {
@@ -1422,27 +1981,22 @@
           toast(t('copied'), 'success');
         }
       });
-
       $('btn-reresolve-dns').addEventListener('click', async () => {
         try {
           const res = await api('/api/diagnostics/reresolve', { method: 'POST' });
           toast(res.endpoint ? `DNS: ${res.endpoint}` : (res.reason || 'OK'), 'info');
           await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        } catch (err) { toast(err.message, 'error'); }
       });
 
       $('btn-reset-prompt').addEventListener('click', () => {
         $('reset-controls').classList.add('hidden');
         $('reset-confirm').classList.remove('hidden');
       });
-
       $('btn-reset-cancel').addEventListener('click', () => {
         $('reset-confirm').classList.add('hidden');
         $('reset-controls').classList.remove('hidden');
       });
-
       $('btn-reset-confirm').addEventListener('click', async () => {
         try {
           await api('/api/wireguard/config', { method: 'DELETE' });
@@ -1451,9 +2005,7 @@
           $('reset-controls').classList.remove('hidden');
           toast(lang === 'de' ? 'Konfiguration gelöscht.' : 'Configuration deleted.', 'info');
           await refreshAll();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        } catch (err) { toast(err.message, 'error'); }
       });
 
       document.querySelectorAll('.log-filter-btn').forEach((btn) => {
@@ -1468,15 +2020,13 @@
           refreshAll();
         });
       });
-
       $('btn-clear-logs').addEventListener('click', async () => {
         await api('/api/logs', { method: 'DELETE' });
         await refreshAll();
       });
 
       applyTranslations();
-      refreshAll();
-      setInterval(refreshAll, 3000);
+      checkAuthAndBoot();
     })();
   </script>
 </body>

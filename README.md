@@ -13,10 +13,12 @@ Ein schlankes Gateway (Docker-Container oder nativer Proxmox Debian 12 LXC) mit 
   - Injiziert automatisch `MASQUERADE`-NAT-, `FORWARD`- und TCP-MSS-Clamping-Regeln (`--clamp-mss-to-pmtu` gegen Paketfragmentierung).
 - **FRITZ!Box DynDNS-Reresolve:** Hintergrund-Worker löst dynamische Endpoints (z. B. `*.myfritz.net`) alle 60 Sekunden neu auf und aktualisiert WireGuard nach der 24h-Zwangstrennung ohne Tunnel-Neustart.
 - **Geführte Web-UI (DE/EN, Dark/Light):**
+  - **Portal-Schutz & optionale 2FA:** Passwort-Login (`scrypt` + signierte Session-Cookies), Brute-Force-Schutz sowie optionales TOTP (Authenticator-App mit QR-Code).
+  - **Live-Traffic & Versionen:** Echtzeit-Durchsatz (`RX/TX` inkl. nativer 2-Minuten-Verlaufskurve), Anzeige der Tailscale-/Bridge-Version und 1-Klick-Updates direkt im Proxmox LXC.
   - Live-Topologieleiste (`Tailnet ↔ Bridge NAT ↔ WireGuard ↔ Ziel-Subnetz`)
   - Dual-Status-Karten (Handshake-Alter, RX/TX-Traffic, Tailscale-IP, pro-Route-Freigabestatus)
   - 3-Schritte-Einrichtung inkl. klickbarer Tailscale-Login-URL und Live-Log-Konsole
-- **Persistenz:** Alle Konfigurationen (`/config/wg0.conf`, `/config/bridge.json`) und der Tailscale-State (`/config/tailscale`, verlinkt nach `/var/lib/tailscale`) bleiben bei Neustarts erhalten und fahren beim Booten automatisch wieder hoch.
+- **Persistenz:** Alle Konfigurationen (`/config/wg0.conf`, `/config/bridge.json`, `/config/auth.json`) und der Tailscale-State (`/config/tailscale` bzw. `/var/lib/tailscale`) bleiben bei Neustarts erhalten und fahren beim Booten automatisch wieder hoch.
 
 ---
 
@@ -81,7 +83,10 @@ Das Skript richtet `wireguard-tools`, `tailscale`, `systemd` (`ts-wg-bridge.serv
 
 ## Schritt-für-Schritt-Inbetriebnahme
 
-1. **FRITZ!Box WireGuard-Config exportieren:**
+1. **Erstanmeldung im Portal:**
+   Beim ersten Öffnen der Web-UI (`http://<IP>:8080`) vergibst du ein Admin-Passwort (mind. 8 Zeichen). Optional kannst du anschließend oben über das Schloss-Symbol (**Sicherheit & 2-Faktor-Schutz**) eine Authenticator-App (TOTP) aktivieren.
+   *(Passwort vergessen? Auf dem Host `/config/auth.json` löschen und den Container/Dienst neu starten.)*
+2. **FRITZ!Box WireGuard-Config exportieren:**
    In der FRITZ!Box unter *Internet → Freigaben → VPN (WireGuard)* eine Einzelgerät- oder LAN-LAN-Verbindung anlegen und die `.conf`-Datei herunterladen.
 2. **Schritt 1 (Web-UI):**
    Die `.conf`-Datei per Drag & Drop hochladen (oder Text einfügen), das automatisch erkannte Ziel-Subnetz prüfen (z. B. `192.168.178.0/24`) und auf **„Speichern & WireGuard starten“** klicken.
