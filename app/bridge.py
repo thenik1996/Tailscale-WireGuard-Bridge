@@ -1249,6 +1249,51 @@ class BridgeManager:
         self.logs.add("INFO", "sys", "TS-WG-Bridge Self-Update gestartet (Dienst startet automatisch neu).")
         return {"ok": True, "job": dict(self._update_job)}
 
+    def get_suggested_fritzbox_ip(self) -> str:
+        """Guess remote FRITZ!Box gateway IP (e.g. 192.168.178.1) from target_subnets."""
+        meta = self._ensure_meta()
+        for cidr in meta.get("target_subnets", []):
+            try:
+                net = ipaddress.ip_network(cidr, strict=False)
+                if isinstance(net, ipaddress.IPv4Network) and net.num_addresses >= 4:
+                    return str(net.network_address + 1)
+            except ValueError:
+                continue
+        return "192.168.178.1"
+
+    async def ping_host(self, target_ip: str) -> dict:
+        """Run a safe single-packet ICMP ping to verify reachability through the bridge."""
+        clean = (target_ip or "").strip()
+        try:
+            ip_obj = ipaddress.ip_address(clean)
+        except ValueError as exc:
+            raise ValueError(f"Ungueltige Ziel-IP-Adresse: '{target_ip}'") from exc
+
+        import sys
+
+        if ip_obj.version == 6:
+            args = ["ping", "-6", "-c", "1", "-W", "2", str(ip_obj)]
+        elif sys.platform == "darwin":
+            args = ["ping", "-c", "1", "-t", "2", str(ip_obj)]
+        else:
+            args = ["ping", "-c", "1", "-W", "2", str(ip_obj)]
+
+        res = await self.runner.run(args, timeout=5.0)
+        combined = "\n".join(part for part in (res.stdout.strip(), res.stderr.strip()) if part)
+        rtt_match = re.search(r"time[=<]\s*([\d.]+)\s*ms", combined)
+        rtt_ms = float(rtt_match.group(1)) if rtt_match else None
+        ok = res.returncode == 0
+        if ok:
+            self.logs.add("INFO", "sys", f"Ping zu {ip_obj} erfolgreich ({rtt_ms if rtt_ms is not None else '?'} ms).")
+        else:
+            self.logs.add("WARN", "sys", f"Ping zu {ip_obj} fehlgeschlagen.")
+        return {
+            "ok": ok,
+            "target": str(ip_obj),
+            "rtt_ms": rtt_ms,
+            "output": combined,
+        }
+
     async def get_full_status(self) -> dict:
         wg, ts, diag = await asyncio.gather(
             self.get_wg_status(),

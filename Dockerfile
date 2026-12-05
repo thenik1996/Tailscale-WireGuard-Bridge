@@ -17,6 +17,7 @@ RUN apt-get update && \
       wireguard-tools \
       iptables \
       iproute2 \
+      iputils-ping \
       procps \
       ethtool \
       openresolv \

@@ -2,6 +2,8 @@
 
 Ein schlankes Gateway (Docker-Container oder nativer Proxmox Debian 12 LXC) mit moderner Web-UI auf Port **8080**, das ein entferntes **FRITZ!Box-WireGuard-Netzwerk** per automatischer Config-Bereinigung, NAT-Masquerading und Tailscale-Subnet-Routing nahtlos in dein Tailnet durchroutet.
 
+![TS-WG-Bridge Dashboard](docs/screenshots/dashboard-dark.png)
+
 ---
 
 ## Funktionsumfang
@@ -15,10 +17,25 @@ Ein schlankes Gateway (Docker-Container oder nativer Proxmox Debian 12 LXC) mit 
 - **Geführte Web-UI (DE/EN, Dark/Light):**
   - **Portal-Schutz & optionale 2FA:** Passwort-Login (`scrypt` + signierte Session-Cookies), Brute-Force-Schutz sowie optionales TOTP (Authenticator-App mit QR-Code).
   - **Live-Traffic & Versionen:** Echtzeit-Durchsatz (`RX/TX` inkl. nativer 2-Minuten-Verlaufskurve), Anzeige der Tailscale-/Bridge-Version und 1-Klick-Updates direkt im Proxmox LXC.
+  - **Optionale FRITZ!Box Heimnetz- & Geräteerkennung (TR-064):** Liest über `Hosts:1` (HTTP Digest Auth, Port `49443` HTTPS / `49000` HTTP) automatisch verbundene LAN-/WLAN-Geräte inklusive Name, IP, Online-Status, MAC und Verbindungstyp aus. Zugangsdaten werden wahlweise **Fernet-verschlüsselt** (`/config/fritzbox.json` + `/config/.fritzbox.key`, `0600`) oder rein **im Arbeitsspeicher (RAM-only)** gehalten.
+  - **End-to-End ICMP-Ping-Test:** Direkter Latenz-Check (`ms`) auf einzelne Heimnetz-Geräte oder eine beliebige Ziel-IP über Tailscale + WireGuard hinweg.
   - Live-Topologieleiste (`Tailnet ↔ Bridge NAT ↔ WireGuard ↔ Ziel-Subnetz`)
   - Dual-Status-Karten (Handshake-Alter, RX/TX-Traffic, Tailscale-IP, pro-Route-Freigabestatus)
   - 3-Schritte-Einrichtung inkl. klickbarer Tailscale-Login-URL und Live-Log-Konsole
-- **Persistenz:** Alle Konfigurationen (`/config/wg0.conf`, `/config/bridge.json`, `/config/auth.json`) und der Tailscale-State (`/config/tailscale` bzw. `/var/lib/tailscale`) bleiben bei Neustarts erhalten und fahren beim Booten automatisch wieder hoch.
+- **Persistenz:** Alle Konfigurationen (`/config/wg0.conf`, `/config/bridge.json`, `/config/auth.json` sowie optional `/config/fritzbox.json` + `/config/.fritzbox.key`) und der Tailscale-State (`/config/tailscale` bzw. `/var/lib/tailscale`) bleiben bei Neustarts erhalten und fahren beim Booten automatisch wieder hoch.
+
+---
+
+## Screenshots
+
+### Dashboard & Live-Durchsatz (Dark Mode)
+![Dashboard Übersicht mit WireGuard, Tailscale und Live-Durchsatz](docs/screenshots/dashboard-dark.png)
+
+### FRITZ!Box Heimnetz-Geräteliste & ICMP-Ping-Test
+![FRITZ!Box Geräteliste mit Suche, Status und direktem Ping-Test](docs/screenshots/fritzbox-devices.png)
+
+### Sicherheit & optionale 2-Faktor-Authentifizierung (TOTP)
+![Sicherheitsdialog zur Passwortänderung und TOTP-2FA-Einrichtung per QR-Code](docs/screenshots/security-2fa.png)
 
 ---
 
@@ -88,12 +105,14 @@ Das Skript richtet `wireguard-tools`, `tailscale`, `systemd` (`ts-wg-bridge.serv
    *(Passwort vergessen? Auf dem Host `/config/auth.json` löschen und den Container/Dienst neu starten.)*
 2. **FRITZ!Box WireGuard-Config exportieren:**
    In der FRITZ!Box unter *Internet → Freigaben → VPN (WireGuard)* eine Einzelgerät- oder LAN-LAN-Verbindung anlegen und die `.conf`-Datei herunterladen.
-2. **Schritt 1 (Web-UI):**
+3. **Schritt 1 (Web-UI):**
    Die `.conf`-Datei per Drag & Drop hochladen (oder Text einfügen), das automatisch erkannte Ziel-Subnetz prüfen (z. B. `192.168.178.0/24`) und auf **„Speichern & WireGuard starten“** klicken.
-3. **Schritt 2 (Web-UI):**
+4. **Schritt 2 (Web-UI):**
    Auf **„Tailscale verbinden“** klicken. Falls der Knoten noch nicht angemeldet ist, erscheint direkt ein klickbarer Login-Link (`https://login.tailscale.com/a/...`).
-4. **Schritt 3 (Tailscale Admin-Konsole):**
+5. **Schritt 3 (Tailscale Admin-Konsole):**
    Einmalig in der [Tailscale Admin-Konsole](https://login.tailscale.com/admin/machines) bei der neuen Bridge-Maschine unter **`… → Edit route settings`** das angekündigte Subnetz aktivieren. Die Web-UI zeigt anschließend automatisch **„Freigegeben“** an.
+6. **(Optional) FRITZ!Box Heimnetz & Ping-Test einrichten:**
+   In der FRITZ!Box unter *Heimnetz → Netzwerk → Netzwerkeinstellungen* sicherstellen, dass **„Zugriff für Anwendungen zulassen“** (TR-064) aktiviert ist (empfohlen: separater FRITZ!Box-Benutzer mit Heimnetz-Rechten). Danach im Bereich **FRITZ!Box Heimnetz & Geräte** die FRITZ!Box-IP sowie Zugangsdaten eintragen, optional zwischen verschlüsselter Speicherung und RAM-only wählen und die Erreichbarkeit jedes Geräts direkt mit **Ping** testen.
 
 ---
 

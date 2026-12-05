@@ -678,6 +678,102 @@
         </div>
       </section>
 
+      <!-- Optional FRITZ!Box TR-064 LAN Device List -->
+      <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm overflow-hidden">
+        <button id="btn-toggle-fritzbox" type="button" class="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors">
+          <span class="flex items-center gap-3 min-w-0">
+            <h2 class="text-slate-900 dark:text-slate-100 truncate" data-i18n="fb_title">
+              FRITZ!Box Heimnetz &amp; Geräte
+            </h2>
+            <span id="fb-header-pill" class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0" data-i18n="fb_optional">
+              Optional
+            </span>
+          </span>
+          <svg id="fb-chevron" class="w-4 h-4 text-slate-500 transition-transform duration-200 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+
+        <div id="fritzbox-body" class="hidden border-t border-slate-200/80 dark:border-slate-800">
+          <!-- Setup Form (when not connected) -->
+          <form id="form-fb-connect" class="p-5 space-y-4">
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="fb_desc">
+              Optionaler TR-064-Abruf (Port 49443) der entfernten FRITZ!Box, um alle LAN-/WLAN-Geräte und IPs direkt anzuzeigen. Empfehlung: Eigener FRITZ!Box-Benutzer ohne Internet-Zugriff.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-6 gap-3">
+              <div class="sm:col-span-3">
+                <label for="fb-host" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="fb_host_label">FRITZ!Box IP / Hostname</label>
+                <input id="fb-host" type="text" required placeholder="192.168.178.1" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
+              </div>
+              <div class="sm:col-span-1">
+                <label for="fb-port" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Port</label>
+                <input id="fb-port" type="number" min="1" max="65535" value="49443" required class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
+              </div>
+              <div class="sm:col-span-2 flex items-end pb-2">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input id="fb-https" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 text-sky-600" />
+                  <span>HTTPS (TLS)</span>
+                </label>
+              </div>
+              <div class="sm:col-span-3">
+                <label for="fb-user" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="fb_user_label">FRITZ!Box Benutzer</label>
+                <input id="fb-user" type="text" required autocomplete="off" placeholder="fritzbox-reader" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+              </div>
+              <div class="sm:col-span-3">
+                <label for="fb-pass" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1" data-i18n="fb_pass_label">FRITZ!Box Passwort</label>
+                <input id="fb-pass" type="password" required autocomplete="off" class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-xs text-slate-900 dark:text-slate-100" />
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input id="fb-persist" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 text-sky-600" />
+                <span data-i18n="fb_persist_label">Zugangsdaten verschlüsselt in /config speichern (sonst nur im RAM)</span>
+              </label>
+              <button id="btn-fb-connect" type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shrink-0 transition-colors" data-i18n="fb_btn_connect">
+                Verbinden &amp; Geräte laden
+              </button>
+            </div>
+          </form>
+
+          <!-- Connected Device Table -->
+          <div id="fb-devices-view" class="hidden divide-y divide-slate-200/80 dark:divide-slate-800">
+            <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-[#0B111E]/50">
+              <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[200px]">
+                <input id="fb-search" type="search" placeholder="Gerät, IP oder MAC filtern..." class="w-full sm:w-64 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100" />
+                <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer shrink-0">
+                  <input id="fb-online-only" type="checkbox" class="rounded border-slate-300 dark:border-slate-700 text-emerald-600" />
+                  <span data-i18n="fb_online_only">Nur Online</span>
+                </label>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="fb-conn-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400 hidden md:inline"></span>
+                <button id="btn-fb-refresh" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" data-i18n="fb_btn_refresh">
+                  Aktualisieren
+                </button>
+                <button id="btn-fb-disconnect" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors" data-i18n="fb_btn_disconnect">
+                  Trennen
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto max-h-80 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="sticky top-0 bg-slate-50 dark:bg-[#0B111E] text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th class="py-2.5 px-5 font-medium" data-i18n="fb_col_device">Gerät</th>
+                    <th class="py-2.5 px-4 font-medium" data-i18n="fb_col_ip">IP-Adresse</th>
+                    <th class="py-2.5 px-4 font-medium hidden sm:table-cell" data-i18n="fb_col_type">Typ</th>
+                    <th class="py-2.5 px-4 font-medium hidden md:table-cell">MAC</th>
+                    <th class="py-2.5 px-5 font-medium text-right" data-i18n="fb_col_test">Test</th>
+                  </tr>
+                </thead>
+                <tbody id="fb-device-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- System, Updates, Diagnostics & Live Log Console -->
       <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <!-- Diagnostics, Updates & Reset Panel -->
@@ -707,6 +803,14 @@
                 <dd id="diag-mss" class="font-mono font-semibold">Idle</dd>
               </div>
             </dl>
+
+            <!-- Quick Bridge Ping Check -->
+            <form id="form-quick-ping" class="flex items-center gap-2 pt-1">
+              <input id="ping-custom-ip" type="text" placeholder="192.168.178.1" class="flex-1 min-w-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111E] px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:text-slate-100" />
+              <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0 transition-colors">
+                Ping
+              </button>
+            </form>
 
             <!-- Updates Section -->
             <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
@@ -1000,6 +1104,21 @@
           copied: 'In Zwischenablage kopiert',
           totp_active: 'Aktiv',
           totp_inactive: 'Inaktiv',
+          fb_title: 'FRITZ!Box Heimnetz & Geräte',
+          fb_optional: 'Optional',
+          fb_desc: 'Optionaler TR-064-Abruf (Port 49443) der entfernten FRITZ!Box, um alle LAN-/WLAN-Geräte und IPs direkt anzuzeigen. Empfehlung: Eigener FRITZ!Box-Benutzer ohne Internet-Zugriff.',
+          fb_host_label: 'FRITZ!Box IP / Hostname',
+          fb_user_label: 'FRITZ!Box Benutzer',
+          fb_pass_label: 'FRITZ!Box Passwort',
+          fb_persist_label: 'Zugangsdaten verschlüsselt in /config speichern (sonst nur im RAM)',
+          fb_btn_connect: 'Verbinden & Geräte laden',
+          fb_online_only: 'Nur Online',
+          fb_btn_refresh: 'Aktualisieren',
+          fb_btn_disconnect: 'Trennen',
+          fb_col_device: 'Gerät',
+          fb_col_ip: 'IP-Adresse',
+          fb_col_type: 'Typ',
+          fb_col_test: 'Test',
         },
         en: {
           subtitle: 'Tailscale & FRITZ!Box WireGuard Subnet Gateway',
@@ -1106,6 +1225,21 @@
           copied: 'Copied to clipboard',
           totp_active: 'Active',
           totp_inactive: 'Inactive',
+          fb_title: 'FRITZ!Box Home Network & Devices',
+          fb_optional: 'Optional',
+          fb_desc: 'Optional TR-064 query (port 49443) to the remote FRITZ!Box to list LAN/Wi-Fi devices and IPs. Recommended: dedicated FRITZ!Box user without internet access.',
+          fb_host_label: 'FRITZ!Box IP / Hostname',
+          fb_user_label: 'FRITZ!Box Username',
+          fb_pass_label: 'FRITZ!Box Password',
+          fb_persist_label: 'Store encrypted credentials in /config (otherwise RAM only)',
+          fb_btn_connect: 'Connect & Load Devices',
+          fb_online_only: 'Online only',
+          fb_btn_refresh: 'Refresh',
+          fb_btn_disconnect: 'Disconnect',
+          fb_col_device: 'Device',
+          fb_col_ip: 'IP Address',
+          fb_col_type: 'Type',
+          fb_col_test: 'Test',
         }
       };
 
@@ -1114,6 +1248,10 @@
       let latestStatus = null;
       let wizardManualToggle = null;
       let wizardOpen = true;
+      let fbManualToggle = null;
+      let fbOpen = false;
+      let fbHostDirty = false;
+      let fbPingResults = {};
       let subnetDirty = false;
       let pollTimer = null;
       let authState = { enabled: true, configured: false, authenticated: false, totp_enabled: false };
@@ -1545,6 +1683,150 @@
         } else {
           jobEl.classList.add('hidden');
         }
+
+        // Optional FRITZ!Box section
+        const fb = data.fritzbox || {};
+        renderFritzBox(fb);
+        if (!$('ping-custom-ip').value && fb.suggested_host) {
+          $('ping-custom-ip').placeholder = fb.suggested_host;
+        }
+      }
+
+      function setFritzBoxOpen(open) {
+        fbOpen = open;
+        $('fritzbox-body').classList.toggle('hidden', !open);
+        $('fb-chevron').classList.toggle('rotate-180', open);
+      }
+
+      function renderFritzBox(fb) {
+        if (fbManualToggle === null) {
+          setFritzBoxOpen(Boolean(fb.configured));
+        }
+        const pill = $('fb-header-pill');
+        if (!fb.configured) {
+          pill.textContent = t('fb_optional');
+          pill.className = 'inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0';
+          $('form-fb-connect').classList.remove('hidden');
+          $('fb-devices-view').classList.add('hidden');
+          if (!fbHostDirty && fb.suggested_host && !$('fb-host').value) {
+            $('fb-host').value = fb.suggested_host;
+          }
+          return;
+        }
+
+        const devices = fb.devices || [];
+        const onlineCount = devices.filter((d) => d.active).length;
+        pill.textContent = `${onlineCount} Online · ${devices.length}`;
+        pill.className = 'inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0 tabular-nums';
+
+        $('form-fb-connect').classList.add('hidden');
+        $('fb-devices-view').classList.remove('hidden');
+        $('fb-conn-meta').textContent = `${fb.host}:${fb.port}`;
+
+        const query = ($('fb-search').value || '').trim().toLowerCase();
+        const onlineOnly = $('fb-online-only').checked;
+        const filtered = devices.filter((d) => {
+          if (onlineOnly && !d.active) return false;
+          if (!query) return true;
+          return (
+            (d.name || '').toLowerCase().includes(query) ||
+            (d.ip || '').toLowerCase().includes(query) ||
+            (d.mac || '').toLowerCase().includes(query)
+          );
+        });
+
+        const tbody = $('fb-device-tbody');
+        tbody.innerHTML = '';
+        if (!filtered.length) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = '<td colspan="5" class="py-5 px-5 text-center text-slate-400">Keine passenden Geräte gefunden</td>';
+          tbody.appendChild(tr);
+          return;
+        }
+
+        filtered.forEach((d) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30';
+
+          const tdName = document.createElement('td');
+          tdName.className = 'py-2.5 px-5';
+          const dotCls = d.active ? 'bg-emerald-500' : 'bg-slate-400';
+          const tags = [];
+          if (d.vpn) tags.push('VPN');
+          if (d.guest) tags.push(lang === 'de' ? 'Gast' : 'Guest');
+          tdName.innerHTML = `<div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full shrink-0 ${dotCls}"></span><span class="font-medium text-slate-800 dark:text-slate-100"></span></div>`;
+          tdName.querySelector('span:last-child').textContent = d.name || d.ip || d.mac || '-';
+          if (tags.length) {
+            const tagSpan = document.createElement('span');
+            tagSpan.className = 'ml-1.5 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500';
+            tagSpan.textContent = tags.join(' ');
+            tdName.querySelector('div').appendChild(tagSpan);
+          }
+
+          const tdIp = document.createElement('td');
+          tdIp.className = 'py-2.5 px-4 font-mono';
+          if (d.ip) {
+            const ipBtn = document.createElement('button');
+            ipBtn.type = 'button';
+            ipBtn.className = 'text-sky-600 dark:text-sky-400 hover:underline';
+            ipBtn.textContent = d.ip;
+            ipBtn.title = t('btn_copy');
+            ipBtn.addEventListener('click', async () => {
+              await navigator.clipboard.writeText(d.ip);
+              toast(`${d.ip} · ${t('copied')}`, 'success');
+            });
+            tdIp.appendChild(ipBtn);
+          } else {
+            tdIp.textContent = '-';
+          }
+
+          const tdType = document.createElement('td');
+          tdType.className = 'py-2.5 px-4 hidden sm:table-cell text-slate-500 dark:text-slate-400';
+          const ifaceLabel = d.interface_type === '802.11' ? 'WLAN' : (d.interface_type || '-');
+          tdType.textContent = d.speed_mbps ? `${ifaceLabel} · ${d.speed_mbps}M` : ifaceLabel;
+
+          const tdMac = document.createElement('td');
+          tdMac.className = 'py-2.5 px-4 hidden md:table-cell font-mono text-slate-500 dark:text-slate-400';
+          tdMac.textContent = d.mac || '-';
+
+          const tdAct = document.createElement('td');
+          tdAct.className = 'py-2.5 px-5 text-right';
+          if (d.ip) {
+            const pingRes = fbPingResults[d.ip];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-200 transition-colors';
+            if (pingRes && pingRes.ok) {
+              btn.textContent = pingRes.rtt_ms !== null ? `${pingRes.rtt_ms} ms` : 'OK';
+              btn.className = 'px-2 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 font-mono text-[11px] text-emerald-700 dark:text-emerald-300';
+            } else if (pingRes && !pingRes.ok) {
+              btn.textContent = 'Timeout';
+              btn.className = 'px-2 py-1 rounded border border-rose-500/40 bg-rose-500/10 font-mono text-[11px] text-rose-600 dark:text-rose-400';
+            } else {
+              btn.textContent = 'Ping';
+            }
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              btn.textContent = '...';
+              try {
+                const res = await api('/api/diagnostics/ping', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ target_ip: d.ip }),
+                });
+                fbPingResults[d.ip] = res;
+              } catch (err) {
+                fbPingResults[d.ip] = { ok: false };
+                toast(err.message, 'error');
+              }
+              renderFritzBox(fb);
+            });
+            tdAct.appendChild(btn);
+          }
+
+          tr.append(tdName, tdIp, tdType, tdMac, tdAct);
+          tbody.appendChild(tr);
+        });
       }
 
       function setWizardOpen(open) {
@@ -2040,6 +2322,83 @@
       $('btn-clear-logs').addEventListener('click', async () => {
         await api('/api/logs', { method: 'DELETE' });
         await refreshAll();
+      });
+
+      // FRITZ!Box & Quick Ping Events
+      $('btn-toggle-fritzbox').addEventListener('click', () => {
+        fbManualToggle = !fbOpen;
+        setFritzBoxOpen(fbManualToggle);
+      });
+      $('fb-host').addEventListener('input', () => { fbHostDirty = true; });
+      $('fb-https').addEventListener('change', (e) => {
+        const portEl = $('fb-port');
+        if (e.target.checked && portEl.value === '49000') portEl.value = '49443';
+        if (!e.target.checked && portEl.value === '49443') portEl.value = '49000';
+      });
+      $('form-fb-connect').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('btn-fb-connect');
+        btn.disabled = true;
+        try {
+          await api('/api/fritzbox/connect', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              host: $('fb-host').value.trim(),
+              port: Number($('fb-port').value || 49443),
+              use_https: $('fb-https').checked,
+              username: $('fb-user').value.trim(),
+              password: $('fb-pass').value,
+              persist: $('fb-persist').checked,
+            }),
+          });
+          $('fb-pass').value = '';
+          fbManualToggle = true;
+          toast(lang === 'de' ? 'FRITZ!Box Geräteliste geladen.' : 'FRITZ!Box device list loaded.', 'success');
+          await refreshAll();
+        } catch (err) {
+          toast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      $('btn-fb-refresh').addEventListener('click', async () => {
+        try {
+          await api('/api/fritzbox/refresh', { method: 'POST' });
+          await refreshAll();
+          toast(lang === 'de' ? 'Geräteliste aktualisiert.' : 'Device list refreshed.', 'info');
+        } catch (err) { toast(err.message, 'error'); }
+      });
+      $('btn-fb-disconnect').addEventListener('click', async () => {
+        await api('/api/fritzbox/config', { method: 'DELETE' });
+        fbPingResults = {};
+        await refreshAll();
+        toast(lang === 'de' ? 'FRITZ!Box getrennt.' : 'FRITZ!Box disconnected.', 'info');
+      });
+      $('fb-search').addEventListener('input', () => {
+        if (latestStatus && latestStatus.fritzbox) renderFritzBox(latestStatus.fritzbox);
+      });
+      $('fb-online-only').addEventListener('change', () => {
+        if (latestStatus && latestStatus.fritzbox) renderFritzBox(latestStatus.fritzbox);
+      });
+      $('form-quick-ping').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const target = ($('ping-custom-ip').value || $('ping-custom-ip').placeholder || '').trim();
+        if (!target) return;
+        try {
+          const res = await api('/api/diagnostics/ping', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target_ip: target }),
+          });
+          toast(
+            res.ok
+              ? `Ping ${res.target}: ${res.rtt_ms !== null ? res.rtt_ms + ' ms' : 'OK'}`
+              : `Ping ${res.target}: Timeout`,
+            res.ok ? 'success' : 'error'
+          );
+          await refreshAll();
+        } catch (err) { toast(err.message, 'error'); }
       });
 
       applyTranslations();

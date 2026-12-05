@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 
 from app.auth import AuthManager, _totp_at
 from app.bridge import BridgeManager, CommandResult, TrafficTracker
+from app.fritzbox import FritzBoxManager
 from app.main import create_app
+from tests.test_fritzbox import FakeFritzTransport
 
 
 class FakeProcess:
@@ -73,6 +75,9 @@ class FakeCommandRunner:
 
         if cmd == "iptables":
             return CommandResult(0 if self.wg_up else 1, "", "")
+
+        if cmd == "ping":
+            return CommandResult(0, "64 bytes from 192.168.178.1: icmp_seq=1 ttl=64 time=14.2 ms", "")
 
         if cmd == "tailscale":
             if "version" in args:
@@ -157,7 +162,8 @@ def make_client(tmp_path: Path):
         sys_net_dir=sys_net,
     )
     auth = AuthManager(config_dir=tmp_path, enabled=True)
-    app = create_app(manager=manager, auth_manager=auth)
+    fritz = FritzBoxManager(config_dir=tmp_path, transport=FakeFritzTransport())
+    app = create_app(manager=manager, auth_manager=auth, fritzbox_manager=fritz)
     return TestClient(app), runner, manager, sys_net
 
 
@@ -247,7 +253,30 @@ def test_full_bridge_setup_updates_and_traffic(tmp_path: Path):
         upd_start = client.post("/api/updates/tailscale")
         assert upd_start.status_code == 202
 
-        # 6. Delete config
+        # 6. FRITZ!Box TR-064 & Ping test
+        fb_res = client.post(
+            "/api/fritzbox/connect",
+            json={
+                "host": "192.168.178.1",
+                "port": 49443,
+                "use_https": True,
+                "username": "fritzreader",
+                "password": "Secret123!",
+                "persist": True,
+            },
+        )
+        assert fb_res.status_code == 200
+        assert len(fb_res.json()["devices"]) == 3
+
+        ping_res = client.post("/api/diagnostics/ping", json={"target_ip": "192.168.178.1"})
+        assert ping_res.status_code == 200
+        assert ping_res.json()["ok"] is True
+        assert ping_res.json()["rtt_ms"] == 14.2
+
+        assert client.post("/api/diagnostics/ping", json={"target_ip": "bad-ip; rm -rf /"}).status_code == 400
+        assert client.delete("/api/fritzbox/config").status_code == 200
+
+        # 7. Delete config
         del_res = client.delete("/api/wireguard/config")
         assert del_res.status_code == 200
         assert not manager.wg_conf_path.exists()

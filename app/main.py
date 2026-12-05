@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.auth import SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, AuthManager
 from app.bridge import BridgeManager, get_bridge_version
+from app.fritzbox import FritzBoxManager
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -58,6 +59,19 @@ class TotpDisableRequest(BaseModel):
     code: str
 
 
+class FritzBoxConnectRequest(BaseModel):
+    host: str = Field(..., min_length=1)
+    port: int = Field(default=49443, ge=1, le=65535)
+    use_https: bool = Field(default=True)
+    username: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+    persist: bool = Field(default=True)
+
+
+class PingRequest(BaseModel):
+    target_ip: str = Field(..., min_length=1)
+
+
 def _is_https_request(request: Request) -> bool:
     proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
     return request.url.scheme == "https" or proto == "https"
@@ -78,10 +92,12 @@ def _set_session_cookie(response: Response, request: Request, token: str) -> Non
 def create_app(
     manager: BridgeManager | None = None,
     auth_manager: AuthManager | None = None,
+    fritzbox_manager: FritzBoxManager | None = None,
 ) -> FastAPI:
     bridge = manager or BridgeManager()
     auth_enabled = os.getenv("DISABLE_AUTH", "0") != "1"
     auth = auth_manager or AuthManager(config_dir=bridge.config_dir, enabled=auth_enabled)
+    fritz = fritzbox_manager or FritzBoxManager(config_dir=bridge.config_dir)
 
     dns_interval = max(15, int(os.getenv("DNS_RERESOLVE_INTERVAL", "60")))
     traffic_interval = max(1, int(os.getenv("TRAFFIC_SAMPLE_INTERVAL", "2")))
@@ -146,6 +162,7 @@ def create_app(
     )
     app.state.bridge = bridge
     app.state.auth = auth
+    app.state.fritz = fritz
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -267,7 +284,9 @@ def create_app(
 
     @app.get("/api/status", dependencies=[Depends(require_auth)])
     async def get_status():
-        return await bridge.get_full_status()
+        status = await bridge.get_full_status()
+        status["fritzbox"] = fritz.get_public_status(suggested_host=bridge.get_suggested_fritzbox_ip())
+        return status
 
     @app.post("/api/wireguard/upload", dependencies=[Depends(require_auth)])
     async def upload_wireguard_config(
@@ -392,6 +411,63 @@ def create_app(
     @app.post("/api/diagnostics/reresolve", dependencies=[Depends(require_auth)])
     async def trigger_dns_reresolve():
         return await bridge.reresolve_endpoint_dns(force=True)
+
+    @app.post("/api/diagnostics/ping", dependencies=[Depends(require_auth)])
+    async def ping_target(payload: PingRequest):
+        try:
+            return await bridge.ping_host(payload.target_ip)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    # --- Optional FRITZ!Box TR-064 Device Discovery ---
+
+    @app.get("/api/fritzbox/status", dependencies=[Depends(require_auth)])
+    async def fritzbox_status():
+        return fritz.get_public_status(suggested_host=bridge.get_suggested_fritzbox_ip())
+
+    @app.post("/api/fritzbox/connect", dependencies=[Depends(require_auth)])
+    async def fritzbox_connect(payload: FritzBoxConnectRequest):
+        try:
+            devices = await fritz.connect_and_fetch(
+                host=payload.host,
+                port=payload.port,
+                use_https=payload.use_https,
+                username=payload.username,
+                password=payload.password,
+                persist=payload.persist,
+            )
+            bridge.logs.add("INFO", "sys", f"FRITZ!Box ({payload.host}) verbunden — {len(devices)} Geräte geladen.")
+            return fritz.get_public_status(suggested_host=bridge.get_suggested_fritzbox_ip())
+        except PermissionError as exc:
+            bridge.logs.add("WARN", "sys", f"FRITZ!Box Login fehlgeschlagen ({payload.host}).")
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            bridge.logs.add("ERROR", "sys", f"FRITZ!Box TR-064 Verbindung fehlgeschlagen: {exc}")
+            raise HTTPException(status_code=502, detail=f"FRITZ!Box nicht erreichbar: {exc}") from exc
+
+    @app.post("/api/fritzbox/refresh", dependencies=[Depends(require_auth)])
+    async def fritzbox_refresh():
+        try:
+            devices = await fritz.refresh_hosts()
+            bridge.logs.add("INFO", "sys", f"FRITZ!Box Geräteliste aktualisiert ({len(devices)} Geräte).")
+            return fritz.get_public_status(suggested_host=bridge.get_suggested_fritzbox_ip())
+        except PermissionError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            bridge.logs.add("ERROR", "sys", f"FRITZ!Box Aktualisierung fehlgeschlagen: {exc}")
+            raise HTTPException(status_code=502, detail=f"FRITZ!Box Aktualisierung fehlgeschlagen: {exc}") from exc
+
+    @app.delete("/api/fritzbox/config", dependencies=[Depends(require_auth)])
+    async def fritzbox_delete():
+        fritz.delete_config()
+        bridge.logs.add("INFO", "sys", "FRITZ!Box Zugangsdaten entfernt.")
+        return fritz.get_public_status(suggested_host=bridge.get_suggested_fritzbox_ip())
 
     @app.get("/api/updates", dependencies=[Depends(require_auth)])
     async def get_updates():
