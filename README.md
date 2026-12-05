@@ -14,25 +14,26 @@ Ein schlankes Gateway (Docker-Container oder nativer Proxmox Debian 12 LXC) mit 
   - Entfernt bzw. kommentiert `DNS = ...` aus, damit `resolvconf` im Container/LXC nicht abstürzt.
   - Injiziert automatisch `MASQUERADE`-NAT-, `FORWARD`- und TCP-MSS-Clamping-Regeln (`--clamp-mss-to-pmtu` gegen Paketfragmentierung).
 - **FRITZ!Box DynDNS-Reresolve:** Hintergrund-Worker löst dynamische Endpoints (z. B. `*.myfritz.net`) alle 60 Sekunden neu auf und aktualisiert WireGuard nach der 24h-Zwangstrennung ohne Tunnel-Neustart.
-- **Geführte Web-UI (DE/EN, Dark/Light):**
+- **Geführte Web-UI mit 3-Reiter-Navigation (DE/EN, Dark/Light):**
+  - **Klare Aufteilung in `Startseite`, `FRITZ!Box` & `Einstellungen`:** Persistente Reiter-Leiste (`#startseite`, `#fritzbox`, `#einstellungen`) statt langer Einseiten-Ansicht.
   - **Portal-Schutz & optionale 2FA:** Passwort-Login (`scrypt` + signierte Session-Cookies), Brute-Force-Schutz sowie optionales TOTP (Authenticator-App mit QR-Code).
-  - **Live-Traffic & Versionen:** Echtzeit-Durchsatz (`RX/TX` inkl. nativer 2-Minuten-Verlaufskurve), Anzeige der Tailscale-/Bridge-Version und 1-Klick-Updates direkt im Proxmox LXC.
-  - **Optionale FRITZ!Box Heimnetz- & Geräteerkennung (TR-064):** Liest über `Hosts:1` (HTTP Digest Auth, Port `49443` HTTPS / `49000` HTTP) automatisch verbundene LAN-/WLAN-Geräte inklusive Name, IP, Online-Status, MAC und Verbindungstyp aus. Zugangsdaten werden wahlweise **Fernet-verschlüsselt** (`/config/fritzbox.json` + `/config/.fritzbox.key`, `0600`) oder rein **im Arbeitsspeicher (RAM-only)** gehalten.
-  - **End-to-End ICMP-Ping-Test:** Direkter Latenz-Check (`ms`) auf einzelne Heimnetz-Geräte oder eine beliebige Ziel-IP über Tailscale + WireGuard hinweg.
-  - Live-Topologieleiste (`Tailnet ↔ Bridge NAT ↔ WireGuard ↔ Ziel-Subnetz`)
-  - Dual-Status-Karten (Handshake-Alter, RX/TX-Traffic, Tailscale-IP, pro-Route-Freigabestatus)
-  - 3-Schritte-Einrichtung inkl. klickbarer Tailscale-Login-URL und Live-Log-Konsole
+  - **Startseite mit Live-Traffic & Infos:** Live-Topologieleiste (`Tailnet ↔ Bridge NAT ↔ WireGuard ↔ Ziel-Subnetz`), Dual-Status-Karten (`RX/TX`, 2-Minuten-Verlaufskurven) sowie kompakte **Gateway- & System-Infos** (Kernel/NAT-Status, Versionen, Update-Hinweis, FRITZ!Box-Kurzstatus & Subnetz-Hinweis).
+  - **FRITZ!Box-Reiter (TR-064 & Ping):** Liest über `Hosts:1` (HTTP Digest Auth, Port `49443` HTTPS / `49000` HTTP) automatisch LAN-/WLAN-Geräte aus. **Klickbare IP-Adressen** öffnen die jeweilige Geräte-Weboberfläche direkt per `http://<IP>` im neuen Tab (inkl. separatem Kopieren-Button), ergänzt durch per-Gerät- & manuellen **ICMP-Ping-Test**. Zugangsdaten werden wahlweise **Fernet-verschlüsselt** (`/config/fritzbox.json` + `/config/.fritzbox.key`, `0600`) oder **RAM-only** gehalten.
+  - **Einstellungen-Reiter:** WireGuard-`.conf`-Einrichtung, Kernel-/NAT-Diagnose, DynDNS-Prüfung, 1-Klick-Updates (`Tailscale` & `TS-WG-Bridge`), Portal-Sicherheit & Live-Protokoll.
 - **Persistenz:** Alle Konfigurationen (`/config/wg0.conf`, `/config/bridge.json`, `/config/auth.json` sowie optional `/config/fritzbox.json` + `/config/.fritzbox.key`) und der Tailscale-State (`/config/tailscale` bzw. `/var/lib/tailscale`) bleiben bei Neustarts erhalten und fahren beim Booten automatisch wieder hoch.
 
 ---
 
 ## Screenshots
 
-### Dashboard & Live-Durchsatz (Dark Mode)
-![Dashboard Übersicht mit WireGuard, Tailscale und Live-Durchsatz](docs/screenshots/dashboard-dark.png)
+### Startseite: Dashboard, Live-Durchsatz & Gateway-Infos
+![Startseite mit Topologie, WireGuard, Tailscale, Live-Durchsatz und Gateway-Infos](docs/screenshots/dashboard-dark.png)
 
-### FRITZ!Box Heimnetz-Geräteliste & ICMP-Ping-Test
-![FRITZ!Box Geräteliste mit Suche, Status und direktem Ping-Test](docs/screenshots/fritzbox-devices.png)
+### FRITZ!Box-Reiter: Geräteliste, klickbare IPs & ICMP-Ping-Test
+![FRITZ!Box Geräteliste mit Suche, klickbaren IP-Links im neuen Tab und Ping-Test](docs/screenshots/fritzbox-devices.png)
+
+### Einstellungen-Reiter: Einrichtung, System, Updates & Live-Protokoll
+![Einstellungen-Reiter mit Setup-Schritten, Systemdiagnose, Updates und Live-Protokoll](docs/screenshots/settings-tab.png)
 
 ### Sicherheit & optionale 2-Faktor-Authentifizierung (TOTP)
 ![Sicherheitsdialog zur Passwortänderung und TOTP-2FA-Einrichtung per QR-Code](docs/screenshots/security-2fa.png)
@@ -105,14 +106,14 @@ Das Skript richtet `wireguard-tools`, `tailscale`, `systemd` (`ts-wg-bridge.serv
    *(Passwort vergessen? Auf dem Host `/config/auth.json` löschen und den Container/Dienst neu starten.)*
 2. **FRITZ!Box WireGuard-Config exportieren:**
    In der FRITZ!Box unter *Internet → Freigaben → VPN (WireGuard)* eine Einzelgerät- oder LAN-LAN-Verbindung anlegen und die `.conf`-Datei herunterladen.
-3. **Schritt 1 (Web-UI):**
-   Die `.conf`-Datei per Drag & Drop hochladen (oder Text einfügen), das automatisch erkannte Ziel-Subnetz prüfen (z. B. `192.168.178.0/24`) und auf **„Speichern & WireGuard starten“** klicken.
-4. **Schritt 2 (Web-UI):**
+3. **Schritt 1 (Reiter „Einstellungen“):**
+   Im Reiter **Einstellungen** die `.conf`-Datei per Drag & Drop hochladen (oder Text einfügen), das automatisch erkannte Ziel-Subnetz prüfen (z. B. `192.168.178.0/24`) und auf **„Speichern & WireGuard starten“** klicken.
+4. **Schritt 2 (Reiter „Einstellungen“ oder Startseite):**
    Auf **„Tailscale verbinden“** klicken. Falls der Knoten noch nicht angemeldet ist, erscheint direkt ein klickbarer Login-Link (`https://login.tailscale.com/a/...`).
 5. **Schritt 3 (Tailscale Admin-Konsole):**
-   Einmalig in der [Tailscale Admin-Konsole](https://login.tailscale.com/admin/machines) bei der neuen Bridge-Maschine unter **`… → Edit route settings`** das angekündigte Subnetz aktivieren. Die Web-UI zeigt anschließend automatisch **„Freigegeben“** an.
-6. **(Optional) FRITZ!Box Heimnetz & Ping-Test einrichten:**
-   In der FRITZ!Box unter *Heimnetz → Netzwerk → Netzwerkeinstellungen* sicherstellen, dass **„Zugriff für Anwendungen zulassen“** (TR-064) aktiviert ist (empfohlen: separater FRITZ!Box-Benutzer mit Heimnetz-Rechten). Danach im Bereich **FRITZ!Box Heimnetz & Geräte** die FRITZ!Box-IP sowie Zugangsdaten eintragen, optional zwischen verschlüsselter Speicherung und RAM-only wählen und die Erreichbarkeit jedes Geräts direkt mit **Ping** testen.
+   Einmalig in der [Tailscale Admin-Konsole](https://login.tailscale.com/admin/machines) bei der neuen Bridge-Maschine unter **`… → Edit route settings`** das angekündigte Subnetz aktivieren. Die **Startseite** zeigt anschließend automatisch **„Bridge aktiv“** und **„Freigegeben“** an.
+6. **(Optional) FRITZ!Box Heimnetz & Ping-Test (Reiter „FRITZ!Box“):**
+   In der FRITZ!Box unter *Heimnetz → Netzwerk → Netzwerkeinstellungen* sicherstellen, dass **„Zugriff für Anwendungen zulassen“** (TR-064) aktiviert ist (empfohlen: separater FRITZ!Box-Benutzer mit Heimnetz-Rechten). Danach im Reiter **FRITZ!Box** die FRITZ!Box-IP sowie Zugangsdaten eintragen, optional zwischen verschlüsselter Speicherung und RAM-only wählen, erkannte Geräte-IPs direkt per Klick im neuen Tab öffnen oder die Erreichbarkeit mit **Ping** prüfen.
 
 ---
 
